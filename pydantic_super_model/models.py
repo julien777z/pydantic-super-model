@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
+from functools import cached_property
 from types import UnionType
 from typing import (
     Annotated,
@@ -146,8 +147,19 @@ class BoundAnnotation(BaseModel):
             )
         ]
 
-    def unwrapped(self) -> tuple[tuple[object, ...], BoundAnnotation]:
+    def with_annotation(self, annotation: object) -> BoundAnnotation:
+        """Bind another annotation in the same lexical scope."""
+        return BoundAnnotation(
+            annotation=annotation,
+            bindings=self.bindings,
+            expansion_trail=self.expansion_trail,
+        )
+
+    @cached_property
+    def unwrapped(self) -> tuple[tuple[object, ...], BoundAnnotation | None]:
         """Return an Annotated chain's metadata, innermost first, and the annotation it wraps."""
+        if get_origin(self.annotation) is not Annotated:
+            return (), None
 
         metadata: tuple[object, ...] = ()
         bound = self
@@ -155,44 +167,52 @@ class BoundAnnotation(BaseModel):
         while get_origin(bound.annotation) is Annotated:
             inner_type, *items = get_args(bound.annotation)
             metadata = (*items, *metadata)
-            bound = bound.model_copy(update={"annotation": inner_type}).resolved()
+            bound = bound.with_annotation(inner_type).resolved()
 
         return metadata, bound
 
-    def walk(self) -> Iterator[BoundAnnotation]:
-        """Yield each node outermost first, expanding aliases and union members in their own bindings."""
-
-        bound = self.resolved()
-
-        yield bound
-
-        annotation = bound.annotation
+    @cached_property
+    def children(self) -> tuple[BoundAnnotation, ...]:
+        """Resolve the next level only when a lookup needs to descend into it."""
+        annotation = self.annotation
         origin = get_origin(annotation)
         alias = annotation if is_typealiastype(annotation) else origin
 
-        if is_typealiastype(alias):
-            if id(annotation) not in bound.expansion_trail:
-                yield from BoundAnnotation(
+        if is_typealiastype(alias) and id(annotation) not in self.expansion_trail:
+            return (
+                BoundAnnotation(
                     annotation=alias.__value__,
-                    bindings=bound.argument_bindings(alias.__type_params__),
-                    expansion_trail=bound.expansion_trail | {id(annotation)},
-                ).walk()
-        elif origin in (Union, UnionType):
-            for member in get_args(annotation):
-                yield from bound.model_copy(update={"annotation": member}).walk()
-        elif origin is Annotated:
-            yield from bound.unwrapped()[1].walk()
+                    bindings=self.argument_bindings(alias.__type_params__),
+                    expansion_trail=self.expansion_trail | {id(annotation)},
+                ),
+            )
 
+        if origin in (Union, UnionType):
+            return tuple(self.with_annotation(member) for member in get_args(annotation))
+
+        _, inner = self.unwrapped
+
+        return (inner,) if inner is not None else ()
+
+    def walk(self) -> Iterator[BoundAnnotation]:
+        """Yield each node outermost first, expanding aliases and union members in their own bindings."""
+        bound = self.resolved()
+
+        yield bound
+        for child in bound.children:
+            yield from child.walk()
+
+    @cached_property
     def nested_metadata(self) -> tuple[object, ...]:
         """Return every metadata item the annotation carries, outermost layer first."""
 
-        return tuple(item for node in self.walk() for item in node.unwrapped()[0])
+        return tuple(item for node in self.walk() for item in node.unwrapped[0])
 
     def find_match(self, annotations: tuple[object, ...]) -> AnnotatedFieldInfo | None:
         """Return the outermost node matching a requested annotation."""
 
         for node in self.walk():
-            metadata = node.unwrapped()[0]
+            metadata = node.unwrapped[0]
             matched_metadata = tuple(
                 item for item in metadata if matches_requested_annotation(item, annotations)
             )
@@ -201,7 +221,7 @@ class BoundAnnotation(BaseModel):
                 continue
 
             if get_origin(node.annotation) is not Annotated:
-                metadata = node.nested_metadata()
+                metadata = node.nested_metadata
 
             return AnnotatedFieldInfo(None, node.concrete_annotation(), metadata, matched_metadata)
 
@@ -209,21 +229,17 @@ class BoundAnnotation(BaseModel):
 
 
 class FieldDeclaration(BaseModel):
-    """Store a field's extracted metadata and annotation holding nested metadata."""
+    """Store a field's extracted metadata and bound annotation."""
 
     model_config = ConfigDict(frozen=True)
 
     metadata: tuple[object, ...]
-    annotation: object
+    bound_annotation: BoundAnnotation
 
     def matching_metadata(self, metadata_types: tuple[type[MetadataT], ...]) -> tuple[MetadataT, ...]:
         """Return metadata instances of requested types, outermost first."""
-
         return tuple(
             item
-            for item in (
-                *self.metadata,
-                *BoundAnnotation(annotation=self.annotation, bindings={}).nested_metadata(),
-            )
+            for item in (*self.metadata, *self.bound_annotation.nested_metadata)
             if isinstance(item, metadata_types)
         )
