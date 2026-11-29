@@ -4,6 +4,7 @@ from types import MappingProxyType
 from typing import ClassVar, TypeVar, get_origin, get_type_hints
 
 from pydantic import BaseModel
+from pydantic.fields import FieldInfo
 
 from pydantic_super_model.models import AnnotatedFieldInfo, BoundAnnotation, FieldDeclaration
 
@@ -48,22 +49,57 @@ def model_argument_bindings(model_type: type[object]) -> Mapping[TypeVar, BoundA
     return MappingProxyType(bindings)
 
 
+@cache
+def pydantic_field_annotation(field: FieldInfo, _annotation_identity: int) -> BoundAnnotation:
+    """Bind a Pydantic field's annotation, keyed by the exact annotation object."""
+    return BoundAnnotation(annotation=field.annotation, bindings={})
+
+
+def field_declaration(model_type: type[object], field_name: str) -> FieldDeclaration | None:
+    """Return the current metadata and bound annotation for one field."""
+    if issubclass(model_type, BaseModel):
+        field = model_type.model_fields.get(field_name)
+
+        if field is None:
+            return None
+
+        return FieldDeclaration(
+            metadata=tuple(field.metadata),
+            bound_annotation=pydantic_field_annotation(field, id(field.annotation)),
+        )
+
+    annotation = bound_declarations(model_type).get(field_name)
+
+    if annotation is None or get_origin(annotation.annotation) is ClassVar:
+        return None
+
+    return FieldDeclaration(metadata=(), bound_annotation=annotation)
+
+
 def field_declarations(model_type: type[object]) -> dict[str, FieldDeclaration]:
     """Return each declared field's extracted metadata and annotation, in declaration order."""
-
-    if issubclass(model_type, BaseModel):
-        return {
-            field_name: FieldDeclaration(
-                metadata=tuple(field_info.metadata), annotation=field_info.annotation
-            )
-            for field_name, field_info in model_type.model_fields.items()
-        }
+    field_names = (
+        model_type.model_fields if issubclass(model_type, BaseModel) else declared_type_hints(model_type)
+    )
 
     return {
-        field_name: FieldDeclaration(metadata=(), annotation=annotation)
-        for field_name, annotation in declared_type_hints(model_type).items()
-        if get_origin(annotation) is not ClassVar
+        field_name: declaration
+        for field_name in field_names
+        if (declaration := field_declaration(model_type, field_name)) is not None
     }
+
+
+@cache
+def bound_declarations(model_type: type[object]) -> Mapping[str, BoundAnnotation]:
+    """Bind each class declaration once for all subsequent instance lookups."""
+    bindings = model_argument_bindings(model_type)
+
+    return MappingProxyType(
+        {
+            field_name: BoundAnnotation(annotation=annotation, bindings=bindings)
+            for field_name, annotation in declared_type_hints(model_type).items()
+        }
+    )
 
 
 def collect_annotated_declarations(
@@ -77,11 +113,10 @@ def collect_annotated_declarations(
 
     is_class = isinstance(model, type)
     model_type = model if is_class else type(model)
-    bindings = model_argument_bindings(model_type)
     result: dict[str, AnnotatedFieldInfo] = {}
 
-    for field_name, field_type in declared_type_hints(model_type).items():
-        annotation_match = BoundAnnotation(annotation=field_type, bindings=bindings).find_match(annotations)
+    for field_name, declaration in bound_declarations(model_type).items():
+        annotation_match = declaration.find_match(annotations)
 
         if annotation_match is None:
             continue

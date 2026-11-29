@@ -1,6 +1,7 @@
 from pydantic_super_model.annotation_lookup import (
     collect_annotated_declarations,
     collect_annotated_fields,
+    field_declaration,
     field_declarations,
 )
 from pydantic_super_model.annotations import FieldNotImplemented
@@ -63,12 +64,12 @@ class SuperModelMixin:
     def field_metadata(cls, field_name: str, *metadata_types: type[MetadataT]) -> tuple[MetadataT, ...]:
         """Return a field's metadata instances of the requested types, outermost first."""
 
-        declarations = field_declarations(cls)
+        declaration = field_declaration(cls, field_name)
 
-        if field_name not in declarations:
+        if declaration is None:
             raise KeyError(f"{cls.__name__} has no field '{field_name}'.")
 
-        return declarations[field_name].matching_metadata(metadata_types)
+        return declaration.matching_metadata(metadata_types)
 
     @classmethod
     def first_field_metadata(cls, field_name: str, metadata_type: type[MetadataT]) -> MetadataT | None:
