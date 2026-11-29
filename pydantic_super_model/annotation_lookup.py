@@ -1,10 +1,10 @@
 from collections.abc import Mapping
-from functools import cache
+from dataclasses import dataclass
+from functools import cache, lru_cache
 from types import MappingProxyType
 from typing import ClassVar, TypeVar, get_origin, get_type_hints
 
 from pydantic import BaseModel
-from pydantic.fields import FieldInfo
 
 from pydantic_super_model.models import AnnotatedFieldInfo, BoundAnnotation, FieldDeclaration
 
@@ -49,10 +49,23 @@ def model_argument_bindings(model_type: type[object]) -> Mapping[TypeVar, BoundA
     return MappingProxyType(bindings)
 
 
-@cache
-def pydantic_field_annotation(field: FieldInfo, _annotation_identity: int) -> BoundAnnotation:
-    """Bind a Pydantic field's annotation, keyed by the exact annotation object."""
-    return BoundAnnotation(annotation=field.annotation, bindings={})
+@dataclass(frozen=True, eq=False)
+class AnnotationKey:
+    """Key annotations by identity, irrespective of their own equality rules."""
+
+    annotation: object
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, AnnotationKey) and self.annotation is other.annotation
+
+    def __hash__(self) -> int:
+        return id(self.annotation)
+
+
+@lru_cache
+def bind_pydantic_annotation(key: AnnotationKey) -> BoundAnnotation:
+    """Bind a Pydantic field's annotation without retaining the field or its defaults."""
+    return BoundAnnotation(annotation=key.annotation, bindings={})
 
 
 def field_declaration(model_type: type[object], field_name: str) -> FieldDeclaration | None:
@@ -65,7 +78,7 @@ def field_declaration(model_type: type[object], field_name: str) -> FieldDeclara
 
         return FieldDeclaration(
             metadata=tuple(field.metadata),
-            bound_annotation=pydantic_field_annotation(field, id(field.annotation)),
+            bound_annotation=bind_pydantic_annotation(AnnotationKey(field.annotation)),
         )
 
     annotation = bound_declarations(model_type).get(field_name)
