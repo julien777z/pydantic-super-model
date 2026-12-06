@@ -115,6 +115,21 @@ def bound_declarations(model_type: type[object]) -> Mapping[str, BoundAnnotation
     )
 
 
+@cache
+def declaration_matches(
+    model_type: type[object], annotations: tuple[AnnotationKey, ...]
+) -> tuple[tuple[str, AnnotatedFieldInfo], ...]:
+    """Match a class's declarations against requested annotations once per class and request."""
+
+    requested = tuple(key.annotation for key in annotations)
+
+    return tuple(
+        (field_name, annotation_match)
+        for field_name, declaration in bound_declarations(model_type).items()
+        if (annotation_match := declaration.find_match(requested)) is not None
+    )
+
+
 def collect_annotated_declarations(
     model: object,
     *annotations: object,
@@ -126,18 +141,12 @@ def collect_annotated_declarations(
 
     is_class = isinstance(model, type)
     model_type = model if is_class else type(model)
-    result: dict[str, AnnotatedFieldInfo] = {}
+    matches = declaration_matches(model_type, tuple(AnnotationKey(annotation) for annotation in annotations))
 
-    for field_name, declaration in bound_declarations(model_type).items():
-        annotation_match = declaration.find_match(annotations)
-
-        if annotation_match is None:
-            continue
-
-        value = None if is_class else getattr(model, field_name, None)
-        result[field_name] = annotation_match._replace(value=value)
-
-    return result
+    return {
+        field_name: annotation_match._replace(value=None if is_class else getattr(model, field_name, None))
+        for field_name, annotation_match in matches
+    }
 
 
 def collect_annotated_fields(model: object, *annotations: object) -> dict[str, AnnotatedFieldInfo]:

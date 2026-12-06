@@ -4,6 +4,7 @@ import pytest
 from pydantic import PrivateAttr
 
 from pydantic_super_model import SuperModelMixin, SuperModelPydanticMixin
+from pydantic_super_model.models import BoundAnnotation
 from tests.models.annotated_field_info import build_field_info
 from tests.models.metadata import (
     OtherAnnotatedField,
@@ -279,6 +280,34 @@ class TestAnnotatedFields:
 
         assert lookups == [{"id": build_field_info(0, PrimaryKey, PrimaryKeyAnnotation)}] * 3
         assert resolved == [model]
+
+    @pytest.mark.parametrize("model", [CountedUser, PlainCountedUser], ids=["pydantic", "plain"])
+    def test_declarations_matched_once_per_class(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        model: type[SuperModelMixin],
+    ) -> None:
+        """Test that repeated lookups on one class match its declarations only once, reading each value."""
+
+        matched: list[object] = []
+        find_match = BoundAnnotation.find_match
+
+        def _counting_find_match(self: BoundAnnotation, annotations: tuple[object, ...]) -> object:
+            """Record each match before delegating to the real one."""
+
+            matched.append(self.annotation)
+
+            return find_match(self, annotations)
+
+        monkeypatch.setattr(BoundAnnotation, "find_match", _counting_find_match)
+
+        lookups = [model().get_annotated_fields(PrimaryKey) for _ in range(3)]
+        declared = len(matched)
+
+        lookups.extend(model().get_annotated_fields(PrimaryKey) for _ in range(3))
+
+        assert len(matched) == declared
+        assert lookups == [{"id": build_field_info(0, PrimaryKey, PrimaryKeyAnnotation)}] * 6
 
 
 class TestAnnotatedFieldValue:
