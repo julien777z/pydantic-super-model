@@ -1,5 +1,6 @@
-from typing import Annotated
+from typing import Annotated, Final
 
+from annotated_types import Gt, Lt
 from typing_extensions import TypeAliasType, TypeVar, TypeVarTuple
 
 
@@ -32,6 +33,9 @@ class SearchOptions:
     def __init__(self, *, weight: int) -> None:
         self.weight = weight
 
+
+MINIMUM_BOUND: Final = Gt(gt=0)
+MAXIMUM_BOUND: Final = Lt(lt=10)
 
 PrimaryKey = Annotated[int, PrimaryKeyAnnotation]
 OtherAnnotatedField = Annotated[int, OtherAnnotation]

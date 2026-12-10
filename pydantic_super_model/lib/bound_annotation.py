@@ -190,6 +190,11 @@ class BoundAnnotation(BaseModel):
 
         return tuple(item for node in self.walk() for item in node.unwrapped[0])
 
+    def matching_metadata(self, metadata_types: tuple[type[MetadataT], ...]) -> tuple[MetadataT, ...]:
+        """Return metadata instances of the requested types, outermost first."""
+
+        return tuple(item for item in self.nested_metadata if isinstance(item, metadata_types))
+
     def find_match(self, annotations: tuple[object, ...]) -> AnnotatedFieldInfo | None:
         """Return the outermost node matching a requested annotation."""
 
@@ -208,20 +213,3 @@ class BoundAnnotation(BaseModel):
             return AnnotatedFieldInfo(None, node.concrete_annotation(), metadata, matched_metadata)
 
         return None
-
-
-class FieldDeclaration(BaseModel):
-    """Store a field's extracted metadata and bound annotation."""
-
-    model_config = ConfigDict(frozen=True)
-
-    metadata: tuple[object, ...]
-    bound_annotation: BoundAnnotation
-
-    def matching_metadata(self, metadata_types: tuple[type[MetadataT], ...]) -> tuple[MetadataT, ...]:
-        """Return metadata instances of requested types, outermost first."""
-        return tuple(
-            item
-            for item in (*self.metadata, *self.bound_annotation.nested_metadata)
-            if isinstance(item, metadata_types)
-        )

@@ -4,13 +4,21 @@ from typing import Final
 from weakref import ref
 
 import pytest
+from annotated_types import Gt, Lt
 
 from pydantic_super_model import SuperModelMixin
 from pydantic_super_model.lib.annotation_lookup import collect_annotated_fields
 from tests.models.annotated_field_info import build_field_info
-from tests.models.metadata import ColumnOptions, PrimaryKey, PrimaryKeyAnnotation, SearchOptions
+from tests.models.metadata import (
+    MAXIMUM_BOUND,
+    MINIMUM_BOUND,
+    ColumnOptions,
+    PrimaryKey,
+    PrimaryKeyAnnotation,
+    SearchOptions,
+)
 from tests.models.plain_user import FrozenPlainUser, PlainClassVariableConfig, PlainColumnConfig, PlainUser
-from tests.models.user import ColumnConfig, InheritedColumnChild, UnionColumnConfig, User
+from tests.models.user import BoundedConfig, ColumnConfig, InheritedColumnChild, UnionColumnConfig, User
 
 COLUMN_CONFIGS: Final = [
     pytest.param(ColumnConfig, id="pydantic"),
@@ -178,6 +186,17 @@ class TestClassLevelAnnotatedFields:
         """Test that a class which cannot hold a cache is still looked up."""
 
         assert set(collect_annotated_fields(model, PrimaryKey)) == field_names
+
+    @pytest.mark.parametrize("model", [BoundedConfig, BoundedConfig()], ids=["class", "instance"])
+    def test_collects_field_constraints(self, model: object) -> None:
+        """Test that constraints Pydantic moves from Field onto the field's metadata are collected."""
+
+        fields = collect_annotated_fields(model, Gt, Lt)
+
+        assert {name: field.matched_metadata for name, field in fields.items()} == {
+            "minimum": (MINIMUM_BOUND,),
+            "maximum": (MAXIMUM_BOUND,),
+        }
 
     def test_collects_the_same_fields_as_an_instance(self) -> None:
         """Test that a class yields the same fields as one of its instances."""

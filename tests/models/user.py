@@ -1,7 +1,11 @@
 from typing import Annotated, Generic, TypeVar
 
+from pydantic import Field
+
 from pydantic_super_model import SuperModelPydanticMixin
 from tests.models.metadata import (
+    MAXIMUM_BOUND,
+    MINIMUM_BOUND,
     AliasValue,
     BareColumnField,
     ColumnOptions,
@@ -127,3 +131,10 @@ class CountedUser(SuperModelPydanticMixin):
 
     id: PrimaryKey = 0
     name: str = ""
+
+
+class BoundedConfig(SuperModelPydanticMixin):
+    """Model whose constraints Pydantic moves from Field onto the field's metadata."""
+
+    minimum: int = Field(default=1, gt=MINIMUM_BOUND.gt)
+    maximum: Annotated[int, Field(lt=MAXIMUM_BOUND.lt)] = 9
