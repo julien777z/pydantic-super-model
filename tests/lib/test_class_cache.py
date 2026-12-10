@@ -38,6 +38,7 @@ class TestClassCache:
             collect_annotated_fields(runtime_user, *request)
 
         matched.clear()
+
         collect_annotated_fields(runtime_user, *requests[-1])
 
         assert not matched

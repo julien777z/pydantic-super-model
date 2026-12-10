@@ -30,12 +30,18 @@ def cache_per_class(
 
         results = class_cache.setdefault(function, {})
 
-        if args not in results:
-            if len(results) >= CLASS_CACHE_SIZE:
-                del results[next(iter(results))]
+        try:
+            return cast(ResultT, results[args])
+        except KeyError:
+            pass
 
-            results[args] = function(owner, *args)
+        result = function(owner, *args)
 
-        return cast(ResultT, results[args])
+        if len(results) >= CLASS_CACHE_SIZE:
+            results.pop(next(iter(results), None), None)
+
+        results[args] = result
+
+        return result
 
     return cached

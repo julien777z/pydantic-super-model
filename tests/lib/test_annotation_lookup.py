@@ -54,6 +54,7 @@ class TestAnnotationLookup:
         assert class_fields == {
             "user_id": create_annotated_field_info(None, PrimaryKey, PrimaryKeyAnnotation)
         }
+
         assert class_fields == {
             name: field.model_copy(update={"value": None}) for name, field in instance_fields.items()
         }
@@ -65,6 +66,7 @@ class TestAnnotationLookup:
         first = create_annotated_field_info(
             1, PrimaryKey, PrimaryKeyAnnotation, matched_metadata=(PrimaryKeyAnnotation,)
         )
+
         second = create_annotated_field_info(
             2, OtherAnnotatedField, OtherAnnotation, matched_metadata=(OtherAnnotation,)
         )
@@ -207,6 +209,7 @@ class TestAnnotationLookup:
             {"user_id": create_annotated_field_info(user_id, PrimaryKey, PrimaryKeyAnnotation)}
             for user_id in user_ids
         ]
+
         assert len(matched) == len(get_type_hints(model))
 
     def test_frees_looked_up_class(self, column_model: ColumnModel) -> None:

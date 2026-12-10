@@ -190,7 +190,7 @@ def collect_matches(
     is_class = isinstance(model, type)
     model_type = model if is_class else type(model)
     matches = matched_declarations(
-        model_type, fields_only, tuple(AnnotationKey(annotation) for annotation in annotations)
+        model_type, fields_only, tuple(AnnotationKey(annotation=annotation) for annotation in annotations)
     )
 
     if is_class:

@@ -1,9 +1,10 @@
-from dataclasses import dataclass
+from pydantic import BaseModel, ConfigDict
 
 
-@dataclass(frozen=True, eq=False, slots=True)
-class AnnotationKey:
+class AnnotationKey(BaseModel):
     """Key a requested annotation by identity, irrespective of its own equality and hashing."""
+
+    model_config = ConfigDict(frozen=True)
 
     annotation: object
 
