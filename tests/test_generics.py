@@ -4,6 +4,8 @@ from collections.abc import Callable
 from types import new_class
 from weakref import ref
 
+import pytest
+
 from pydantic_super_model import SuperModelMixin
 from pydantic_super_model.lib.generic_resolution import resolve_generic_type
 from tests.models.plain_user import PlainLabel, PlainLabeledUser, PlainUserWithType
@@ -49,6 +51,15 @@ class TestGenerics:
 
         assert resolve_generic_type(PlainLabeledUser, PlainUserWithType) is int
         assert resolve_generic_type(PlainLabeledUser, PlainLabel) is str
+
+    @pytest.mark.parametrize(
+        ("alias", "expected"),
+        [pytest.param(PlainLabel[str], str, id="str"), pytest.param(PlainLabel[bytes], bytes, id="bytes")],
+    )
+    def test_resolves_plain_generic_alias(self, alias: object, expected: type[object]) -> None:
+        """Test that a parametrized plain generic alias reports its own type argument."""
+
+        assert resolve_generic_type(alias, PlainLabel) is expected
 
     def test_does_not_keep_a_resolved_class_alive(self) -> None:
         """Test that resolving a class created at run time, even one its type argument refers back to, leaves it free."""
