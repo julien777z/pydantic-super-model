@@ -19,22 +19,27 @@ dependencies = [
 Homepage = "https://github.com/julien777z/pydantic-super-model"
 Repository = "https://github.com/julien777z/pydantic-super-model"
 
-[dependency-groups]
+[project.optional-dependencies]
 dev = [
     "black>=26.10.1",
     "isort>=9.0.2",
     "pylint>=4.1.4",
     "pyright>=1.1.414",
 ]
+
+[dependency-groups]
 test = [
     "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
 ]
 
 [tool.pytest.ini_options]
 filterwarnings = ["error"]
+asyncio_default_fixture_loop_scope = "function"
 addopts = "-q"
 testpaths = ["tests"]
+asyncio_mode = "auto"
 
 [tool.black]
 line-length = 110

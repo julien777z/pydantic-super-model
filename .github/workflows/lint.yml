@@ -30,7 +30,7 @@ jobs:
         uses: ./.github/actions/setup-poetry
 
       - name: Install dependencies
-        run: poetry install
+        run: poetry install -E dev
 
       - name: Check formatting with Black
         run: poetry run black --check .
