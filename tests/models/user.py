@@ -127,3 +127,10 @@ class CountedUser(SuperModelPydanticMixin):
 
     id: PrimaryKey = 0
     name: str = ""
+
+
+class MatchCountedUser(SuperModelPydanticMixin):
+    """User model whose annotation matches one test counts."""
+
+    id: PrimaryKey = 0
+    name: str = ""
