@@ -19,9 +19,9 @@ class SuperModelMixin:
         not_implemented_fields = self.get_annotated_declarations(FieldNotImplemented)
 
         if not_implemented_fields:
-            field_names = list(not_implemented_fields)
-
-            raise NotImplementedError(f"Fields {field_names} are not implemented and should be removed.")
+            raise NotImplementedError(
+                f"Fields {list(not_implemented_fields)} are not implemented and should be removed."
+            )
 
     def get_type(self) -> type | None:
         """Get the concrete generic type parameter for the instance."""

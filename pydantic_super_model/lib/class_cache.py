@@ -1,12 +1,11 @@
 from collections.abc import Callable, Hashable
 from functools import wraps
-from typing import TypeVar, TypeVarTuple, Unpack, cast
+from typing import Final, TypeVar, TypeVarTuple, Unpack, cast
 
 Arguments = TypeVarTuple("Arguments")
 ResultT = TypeVar("ResultT")
 
-# Stored on the class itself, so a cached value that refers back to its class is freed along with it.
-CLASS_CACHE_ATTRIBUTE = "__super_model_cache__"
+CLASS_CACHE_ATTRIBUTE: Final[str] = "__super_model_cache__"
 
 
 def cache_per_class(
@@ -24,7 +23,6 @@ def cache_per_class(
             try:
                 setattr(owner, CLASS_CACHE_ATTRIBUTE, cache)
             except (TypeError, AttributeError):
-                # Built-in types and classes whose metaclass forbids new attributes are not cached.
                 return function(owner, *args)
 
         key = (function, args)
