@@ -1,6 +1,7 @@
 from typing import Annotated, Final
 
 from annotated_types import Gt, Lt
+from pydantic import Field
 from typing_extensions import TypeAliasType, TypeVar, TypeVarTuple
 
 
@@ -44,6 +45,7 @@ MINIMUM_BOUND: Final = Gt(gt=0)
 MAXIMUM_BOUND: Final = Lt(lt=10)
 
 PrimaryKey = Annotated[int, PrimaryKeyAnnotation]
+ConstrainedPrimaryKey = Annotated[int, Field(gt=MINIMUM_BOUND.gt), PrimaryKeyAnnotation]
 OtherAnnotatedField = Annotated[int, OtherAnnotation]
 ThemeColorField = Annotated[str, THEME_COLOR_LABEL, THEME_COLOR_OPTIONS]
 

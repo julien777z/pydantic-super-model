@@ -1,15 +1,14 @@
 from collections.abc import Mapping
 from types import MappingProxyType
-from typing import ClassVar, Generic, TypeVar, get_origin, get_type_hints
+from typing import ClassVar, TypeVar, get_origin, get_type_hints
 
 from pydantic import BaseModel
-from pydantic.fields import FieldInfo
 
-from pydantic_super_model.lib.bound_annotation import BoundAnnotation
+from pydantic_super_model.lib.annotation_matching import match_bound_annotation
 from pydantic_super_model.lib.class_cache import cache_per_class
-from pydantic_super_model.models import AnnotatedFieldInfo
-
-KeyedT = TypeVar("KeyedT")
+from pydantic_super_model.models.annotated_field_info import AnnotatedFieldInfo
+from pydantic_super_model.models.bound_annotation import BoundAnnotation
+from pydantic_super_model.models.field_declaration import FieldDeclaration, PydanticFieldDeclaration
 
 
 def find_annotation_match(
@@ -18,7 +17,7 @@ def find_annotation_match(
 ) -> AnnotatedFieldInfo | None:
     """Return the first matched annotation carried by a type hint."""
 
-    return BoundAnnotation(annotation=annotation_type, bindings={}).find_match(annotations)
+    return match_bound_annotation(BoundAnnotation(annotation=annotation_type, bindings={}), annotations)
 
 
 @cache_per_class
@@ -52,33 +51,6 @@ def model_argument_bindings(model_type: type[object]) -> Mapping[TypeVar, BoundA
     return MappingProxyType(bindings)
 
 
-class IdentityKey(Generic[KeyedT]):
-    """Key an object by its identity, irrespective of its own equality rules."""
-
-    def __init__(self, value: KeyedT) -> None:
-        """Hold the keyed object."""
-
-        self.value = value
-        self.identity = id(value)
-
-    def __eq__(self, other: object) -> bool:
-        """Return whether both keys hold the same object."""
-
-        return isinstance(other, IdentityKey) and self.identity == other.identity
-
-    def __hash__(self) -> int:
-        """Hash the held object's identity."""
-
-        return self.identity
-
-
-@cache_per_class
-def bind_pydantic_field(_model_type: type[object], key: IdentityKey[FieldInfo]) -> BoundAnnotation:
-    """Bind a Pydantic field's annotation together with the metadata Pydantic moved onto the field."""
-
-    return BoundAnnotation(annotation=key.value.rebuild_annotation(), bindings={})
-
-
 @cache_per_class
 def bound_declarations(model_type: type[object]) -> Mapping[str, BoundAnnotation]:
     """Bind each class declaration once for all subsequent instance lookups."""
@@ -93,24 +65,44 @@ def bound_declarations(model_type: type[object]) -> Mapping[str, BoundAnnotation
     )
 
 
-def field_declaration(model_type: type[object], field_name: str) -> BoundAnnotation | None:
-    """Return one field's bound annotation, carrying all of its metadata."""
+@cache_per_class
+def pydantic_field_declarations(_model_type: type[object]) -> dict[str, PydanticFieldDeclaration]:
+    """Return the class's cache of Pydantic field declarations, by field name."""
+
+    return {}
+
+
+def field_declaration(model_type: type[object], field_name: str) -> FieldDeclaration | None:
+    """Return one field's declared metadata and bound annotation."""
 
     if issubclass(model_type, BaseModel):
         field = model_type.model_fields.get(field_name)
 
-        return None if field is None else bind_pydantic_field(model_type, IdentityKey(field))
+        if field is None:
+            return None
 
-    declaration = bound_declarations(model_type).get(field_name)
+        declarations = pydantic_field_declarations(model_type)
+        declaration = declarations.get(field_name)
 
-    if declaration is None or get_origin(declaration.annotation) is ClassVar:
+        if declaration is None or declaration.field_info is not field:
+            declaration = declarations[field_name] = PydanticFieldDeclaration(
+                field_info=field,
+                metadata=tuple(field.metadata),
+                bound_annotation=BoundAnnotation(annotation=field.annotation, bindings={}),
+            )
+
+        return declaration
+
+    annotation = bound_declarations(model_type).get(field_name)
+
+    if annotation is None or get_origin(annotation.annotation) is ClassVar:
         return None
 
-    return declaration
+    return FieldDeclaration(metadata=(), bound_annotation=annotation)
 
 
-def field_declarations(model_type: type[object]) -> dict[str, BoundAnnotation]:
-    """Return each declared field's bound annotation, in declaration order."""
+def field_declarations(model_type: type[object]) -> dict[str, FieldDeclaration]:
+    """Return each declared field's metadata and bound annotation, in declaration order."""
 
     field_names = (
         model_type.model_fields if issubclass(model_type, BaseModel) else declared_type_hints(model_type)
@@ -123,6 +115,19 @@ def field_declarations(model_type: type[object]) -> dict[str, BoundAnnotation]:
     }
 
 
+def field_constraints(
+    model_type: type[object], field_name: str, bound: BoundAnnotation
+) -> tuple[object, ...]:
+    """Return the metadata Pydantic moved onto a field from Field(...), beyond what its hint declares."""
+
+    if not issubclass(model_type, BaseModel) or (field := model_type.model_fields.get(field_name)) is None:
+        return ()
+
+    return tuple(
+        item for item in field.metadata if all(item is not declared for declared in bound.nested_metadata)
+    )
+
+
 def match_declarations(
     model: object,
     declarations: Mapping[str, BoundAnnotation],
@@ -131,13 +136,19 @@ def match_declarations(
     """Return the declarations matching any requested annotation, with the model's values."""
 
     is_class = isinstance(model, type)
+    model_type = model if is_class else type(model)
 
     return {
         field_name: annotation_match.model_copy(
             update={"value": None if is_class else getattr(model, field_name, None)}
         )
-        for field_name, declaration in declarations.items()
-        if (annotation_match := declaration.find_match(annotations)) is not None
+        for field_name, bound in declarations.items()
+        if (
+            annotation_match := match_bound_annotation(
+                bound, annotations, field_constraints(model_type, field_name, bound)
+            )
+        )
+        is not None
     }
 
 
@@ -145,9 +156,8 @@ def collect_annotated_declarations(model: object, *annotations: object) -> dict[
     """Collect annotated declarations, including any a model does not expose as a field."""
 
     model_type = model if isinstance(model, type) else type(model)
-    declarations = {**bound_declarations(model_type), **field_declarations(model_type)}
 
-    return match_declarations(model, declarations, annotations)
+    return match_declarations(model, bound_declarations(model_type), annotations)
 
 
 def collect_annotated_fields(model: object, *annotations: object) -> dict[str, AnnotatedFieldInfo]:
@@ -158,4 +168,10 @@ def collect_annotated_fields(model: object, *annotations: object) -> dict[str, A
     if not issubclass(model_type, BaseModel):
         return collect_annotated_declarations(model, *annotations)
 
-    return match_declarations(model, field_declarations(model_type), annotations)
+    declarations = {
+        field_name: bound
+        for field_name, bound in bound_declarations(model_type).items()
+        if field_name in model_type.model_fields
+    }
+
+    return match_declarations(model, declarations, annotations)

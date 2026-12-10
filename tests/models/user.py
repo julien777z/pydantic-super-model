@@ -1,6 +1,6 @@
 from typing import Annotated, Generic, TypeVar
 
-from pydantic import Field, PrivateAttr
+from pydantic import BaseModel, Field, PrivateAttr
 
 from pydantic_super_model import FieldNotImplemented, SuperModelPydanticMixin
 from tests.models.metadata import (
@@ -8,6 +8,7 @@ from tests.models.metadata import (
     MINIMUM_BOUND,
     AliasValue,
     ColumnOptions,
+    ConstrainedPrimaryKey,
     OtherAnnotatedField,
     PrimaryKey,
     PrimaryKeyAnnotation,
@@ -170,3 +171,29 @@ class BoundedConfig(SuperModelPydanticMixin):
 
     minimum: int = Field(default=1, gt=MINIMUM_BOUND.gt)
     maximum: Annotated[int, Field(lt=MAXIMUM_BOUND.lt)] = 9
+
+
+class ConstrainedKeyRecord(SuperModelPydanticMixin):
+    """Model whose annotated fields also take constraints through Field."""
+
+    bounded: PrimaryKey = Field(default=1, gt=MINIMUM_BOUND.gt)
+    strict: PrimaryKey = Field(default=1, strict=True)
+    constrained: ConstrainedPrimaryKey = 1
+    limited: Annotated[int, Field(lt=MAXIMUM_BOUND.lt)] = 1
+
+
+class ForwardReferenceConfig(SuperModelPydanticMixin):
+    """Model whose field names a class declared after it."""
+
+    target: Annotated["ForwardTarget", PrimaryKeyAnnotation] | None = None
+
+
+class RebuiltConfig(SuperModelPydanticMixin):
+    """Model whose fields Pydantic collects again once its forward reference resolves."""
+
+    key: PrimaryKey = Field(default=1, gt=MINIMUM_BOUND.gt)
+    target: "ForwardTarget | None" = None
+
+
+class ForwardTarget(BaseModel):
+    """Model declared after the models that refer to it."""

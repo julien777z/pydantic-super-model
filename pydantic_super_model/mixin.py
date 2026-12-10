@@ -5,9 +5,9 @@ from pydantic_super_model.lib.annotation_lookup import (
     field_declaration,
     field_declarations,
 )
-from pydantic_super_model.lib.bound_annotation import MetadataT
+from pydantic_super_model.lib.annotation_matching import MetadataT, matching_metadata
 from pydantic_super_model.lib.generic_resolution import resolve_generic_type
-from pydantic_super_model.models import AnnotatedFieldInfo
+from pydantic_super_model.models.annotated_field_info import AnnotatedFieldInfo
 
 
 class SuperModelMixin:
@@ -70,7 +70,7 @@ class SuperModelMixin:
         if declaration is None:
             raise KeyError(f"{cls.__name__} has no field '{field_name}'.")
 
-        return declaration.matching_metadata(metadata_types)
+        return matching_metadata(declaration, metadata_types)
 
     @classmethod
     def first_field_metadata(cls, field_name: str, metadata_type: type[MetadataT]) -> MetadataT | None:
@@ -85,5 +85,5 @@ class SuperModelMixin:
         return frozenset(
             field_name
             for field_name, declaration in field_declarations(cls).items()
-            if declaration.matching_metadata(metadata_types)
+            if matching_metadata(declaration, metadata_types)
         )

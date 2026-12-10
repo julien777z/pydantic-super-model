@@ -9,10 +9,6 @@ from pydantic import BaseModel, ConfigDict
 from typing_extensions import NoDefault
 from typing_inspection.typing_objects import is_nodefault, is_typealiastype, is_typevartuple
 
-from pydantic_super_model.models import AnnotatedFieldInfo
-
-MetadataT = TypeVar("MetadataT")
-
 
 @runtime_checkable
 class ParameterizedAnnotation(Protocol):
@@ -22,21 +18,6 @@ class ParameterizedAnnotation(Protocol):
 
     def __getitem__(self, arguments: tuple[object, ...], /) -> object:
         """Return the annotation with its type parameters replaced by the arguments."""
-
-
-def matches_requested_annotation(candidate: object, annotations: tuple[object, ...]) -> bool:
-    """Return whether a candidate matches any requested annotation."""
-
-    return any(
-        candidate is annotation
-        or candidate == annotation
-        or (
-            isinstance(annotation, type)
-            and not isinstance(candidate, type)
-            and isinstance(candidate, annotation)
-        )
-        for annotation in annotations
-    )
 
 
 class BoundAnnotation(BaseModel):
@@ -193,32 +174,3 @@ class BoundAnnotation(BaseModel):
         """Return every metadata item the annotation carries, outermost layer first."""
 
         return tuple(item for node in self.walk() for item in node.annotated_metadata)
-
-    def matching_metadata(self, metadata_types: tuple[type[MetadataT], ...]) -> tuple[MetadataT, ...]:
-        """Return metadata instances of the requested types, outermost first."""
-
-        return tuple(item for item in self.nested_metadata if isinstance(item, metadata_types))
-
-    def find_match(self, annotations: tuple[object, ...]) -> AnnotatedFieldInfo | None:
-        """Return the outermost node matching a requested annotation."""
-
-        for node in self.walk():
-            metadata = node.annotated_metadata
-            matched_metadata = tuple(
-                item for item in metadata if matches_requested_annotation(item, annotations)
-            )
-
-            if not matched_metadata and not matches_requested_annotation(node.annotation, annotations):
-                continue
-
-            if get_origin(node.annotation) is not Annotated:
-                metadata = node.nested_metadata
-
-            return AnnotatedFieldInfo(
-                value=None,
-                annotation=node.concrete_annotation(),
-                metadata=metadata,
-                matched_metadata=matched_metadata,
-            )
-
-        return None

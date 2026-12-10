@@ -1,24 +1,35 @@
 import gc
 from types import new_class
-from typing import get_type_hints
+from typing import Annotated, get_args, get_origin, get_type_hints
 from weakref import ref
 
 import pytest
 from annotated_types import Gt, Lt
+from pydantic.fields import FieldInfo
 
 from pydantic_super_model import SuperModelMixin, collect_annotated_fields
+from pydantic_super_model.lib.annotation_lookup import pydantic_field_declarations
 from tests.fixtures.model_kinds import ColumnModel, UserModel
 from tests.models.metadata import (
     MAXIMUM_BOUND,
     MINIMUM_BOUND,
     ColumnOptions,
+    ConstrainedPrimaryKey,
     OtherAnnotatedField,
     OtherAnnotation,
     PrimaryKey,
     PrimaryKeyAnnotation,
 )
 from tests.models.plain_user import FrozenPlainUser, PlainClassVariableConfig, PlainCountedUser
-from tests.models.user import BoundedConfig, CountedUser, KeyedRecord
+from tests.models.user import (
+    BoundedConfig,
+    ConstrainedKeyRecord,
+    CountedUser,
+    ForwardReferenceConfig,
+    ForwardTarget,
+    KeyedRecord,
+    RebuiltConfig,
+)
 from tests.utils import create_annotated_field_info
 
 
@@ -65,6 +76,50 @@ class TestAnnotationLookup:
             "minimum": (MINIMUM_BOUND,),
             "maximum": (MAXIMUM_BOUND,),
         }
+
+    def test_alias_with_field_constraints(self) -> None:
+        """Test that fields declared with an alias still match it when Field adds constraints."""
+
+        assert ConstrainedKeyRecord().get_annotated_fields(PrimaryKey) == {
+            "bounded": create_annotated_field_info(1, PrimaryKey, PrimaryKeyAnnotation),
+            "strict": create_annotated_field_info(1, PrimaryKey, PrimaryKeyAnnotation),
+        }
+
+    def test_alias_containing_field(self) -> None:
+        """Test that an alias carrying a Field is matched and reported as declared."""
+
+        assert ConstrainedKeyRecord().get_annotated_fields(ConstrainedPrimaryKey) == {
+            "constrained": create_annotated_field_info(
+                1, ConstrainedPrimaryKey, *get_args(ConstrainedPrimaryKey)[1:]
+            )
+        }
+
+    def test_matches_declared_field_info(self) -> None:
+        """Test that a Field written inside Annotated is matched by its class."""
+
+        assert set(ConstrainedKeyRecord().get_annotated_fields(FieldInfo)) == {"constrained", "limited"}
+
+    def test_resolves_forward_reference(self) -> None:
+        """Test that a class lookup resolves a field naming a class declared after its model."""
+
+        target = collect_annotated_fields(ForwardReferenceConfig, PrimaryKeyAnnotation)["target"]
+
+        assert get_origin(target.annotation) is Annotated
+        assert get_args(target.annotation) == (ForwardTarget, PrimaryKeyAnnotation)
+
+    def test_rebuild_replaces_cached_fields(self) -> None:
+        """Test that the field cache keeps one entry per field, for the fields Pydantic rebuilt."""
+
+        assert RebuiltConfig.field_names_with_metadata(Gt) == {"key"}
+
+        RebuiltConfig.model_rebuild()
+
+        fields = RebuiltConfig.model_fields
+        declarations = pydantic_field_declarations(RebuiltConfig)
+
+        assert RebuiltConfig.field_names_with_metadata(Gt) == {"key"}
+        assert declarations.keys() == fields.keys()
+        assert all(declarations[name].field_info is field for name, field in fields.items())
 
     def test_omits_class_variables(self) -> None:
         """Test that a plain class's class variable is not treated as a declared field."""
