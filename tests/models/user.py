@@ -37,7 +37,7 @@ class User(SuperModelPydanticMixin):
 class InheritedUser(User):
     """User model extended with a field carrying no metadata."""
 
-    email: str = "ada@example.com"
+    email: str = "user@example.com"
 
 
 class OptionalPrimaryKeyUser(SuperModelPydanticMixin):
