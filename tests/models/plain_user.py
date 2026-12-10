@@ -37,6 +37,17 @@ class PlainUser(SuperModelMixin):
         self.name = name
 
 
+class FrozenClassMeta(type):
+    """Metaclass that forbids setting attributes on its classes."""
+
+    def __setattr__(cls, name: str, value: object) -> None:
+        raise AttributeError(name)
+
+
+class FrozenPlainUser(PlainUser, metaclass=FrozenClassMeta):
+    """Plain-class user whose class rejects new attributes."""
+
+
 class PlainUserNoAnnotations(SuperModelMixin):
     """Plain-class user test model without annotations."""
 
