@@ -29,7 +29,8 @@ jobs:
   tests:
     name: Tests
     uses: ./.github/workflows/run_tests.yml
-    secrets: inherit
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   publish:
     name: Build and publish to PyPI

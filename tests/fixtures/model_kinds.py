@@ -33,6 +33,7 @@ PrimaryKeyUserModel = (
     | type[UserWithAnnotatedAnnotation]
     | type[PlainUserWithAnnotatedAnnotation]
 )
+
 UnannotatedUserModel = type[UserNoAnnotations] | type[PlainUserNoAnnotations]
 OptionalPrimaryKeyUserModel = type[OptionalPrimaryKeyUser] | type[PlainOptionalPrimaryKeyUser]
 ThemeModel = type[ThemeConfig] | type[PlainThemeConfig]
