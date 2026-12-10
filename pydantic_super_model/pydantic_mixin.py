@@ -3,8 +3,8 @@ from typing import Self
 from pydantic import BaseModel, model_validator
 
 from pydantic_super_model.annotations import FieldNotImplemented
-from pydantic_super_model.lib.annotation_lookup import collect_annotated_declarations, field_declarations
-from pydantic_super_model.lib.annotation_matching import carries_annotation
+from pydantic_super_model.lib.annotation_lookup import field_declarations, private_attribute_declarations
+from pydantic_super_model.lib.annotation_matching import carries_annotation, match_bound_annotation
 from pydantic_super_model.mixin import SuperModelMixin, assert_implemented_fields
 from pydantic_super_model.models.annotated_field_info import AnnotatedFieldInfo
 
@@ -44,14 +44,14 @@ class SuperModelPydanticMixin(SuperModelMixin, BaseModel):
             and (field_name in self.model_fields_set or getattr(self, field_name) is not None)
         ]
 
-        if model_type.__private_attributes__:
-            marked_fields += [
-                name
-                for name in omit_unset_none_values(
-                    self, collect_annotated_declarations(self, FieldNotImplemented)
-                )
-                if name in model_type.__private_attributes__
-            ]
+        marked_fields += [
+            name
+            for name, declaration in private_attribute_declarations(
+                model_type, frozenset(model_type.__private_attributes__)
+            ).items()
+            if match_bound_annotation(declaration, (FieldNotImplemented,)) is not None
+            and getattr(self, name, None) is not None
+        ]
 
         assert_implemented_fields(marked_fields)
 

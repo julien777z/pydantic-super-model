@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from inspect import get_annotations
 from types import MappingProxyType
 from typing import ClassVar, TypeVar, get_origin, get_type_hints
 
@@ -63,6 +64,34 @@ def bound_declarations(model_type: type[object]) -> Mapping[str, BoundAnnotation
             for field_name, annotation in declared_type_hints(model_type).items()
         }
     )
+
+
+@cache_per_class
+def private_attribute_declarations(
+    model_type: type[object],
+    private_names: frozenset[str],
+) -> Mapping[str, BoundAnnotation]:
+    """Bind a model's private attributes, resolving only their own annotations."""
+
+    bindings = model_argument_bindings(model_type)
+    declarations: dict[str, BoundAnnotation] = {}
+
+    for owner in reversed(model_type.__mro__):
+        annotations = {
+            name: annotation for name, annotation in get_annotations(owner).items() if name in private_names
+        }
+
+        if not annotations:
+            continue
+
+        holder = type(owner.__name__, (), {"__annotations__": annotations, "__module__": owner.__module__})
+        hints = get_type_hints(holder, localns=dict(vars(owner)), include_extras=True)
+
+        declarations.update(
+            {name: BoundAnnotation(annotation=hint, bindings=bindings) for name, hint in hints.items()}
+        )
+
+    return MappingProxyType(declarations)
 
 
 @cache_per_class

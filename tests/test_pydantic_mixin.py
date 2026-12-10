@@ -1,7 +1,13 @@
+from collections.abc import Callable
+
 import pytest
 
-from pydantic_super_model import FieldNotImplemented
-from tests.models.local_scope import create_local_reference_model, create_marked_local_reference_model
+from pydantic_super_model import FieldNotImplemented, SuperModelPydanticMixin
+from tests.models.local_scope import (
+    create_local_reference_model,
+    create_marked_local_reference_model,
+    create_private_local_reference_model,
+)
 from tests.models.metadata import PrimaryKey
 from tests.models.user import (
     NotImplementedFieldModel,
@@ -33,10 +39,19 @@ class TestSuperModelPydanticMixin:
 
         assert not OptionalNotImplementedFieldModel().get_annotated_declarations(FieldNotImplemented)
 
-    def test_constructs_with_local_reference(self) -> None:
+    @pytest.mark.parametrize(
+        "create_model",
+        [
+            pytest.param(create_local_reference_model, id="fields-only"),
+            pytest.param(create_private_local_reference_model, id="private-attribute"),
+        ],
+    )
+    def test_constructs_with_local_reference(
+        self, create_model: Callable[[], type[SuperModelPydanticMixin]]
+    ) -> None:
         """Test that a model naming a function-local class under postponed annotations constructs."""
 
-        assert create_local_reference_model()().model_fields_set == set()
+        assert create_model()().model_fields_set == set()
 
     def test_rejects_marked_local_reference(self) -> None:
         """Test that a not-implemented field is still rejected when other hints name a local class."""

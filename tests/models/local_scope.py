@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from pydantic import BaseModel
+from pydantic import BaseModel, PrivateAttr
 
 from pydantic_super_model import FieldNotImplemented, SuperModelPydanticMixin
 
@@ -34,3 +34,18 @@ def create_marked_local_reference_model() -> type[SuperModelPydanticMixin]:
         marked: Annotated[int, FieldNotImplemented] = 1
 
     return _MarkedLocalReferenceModel
+
+
+def create_private_local_reference_model() -> type[SuperModelPydanticMixin]:
+    """Create a local-reference model that also has a private attribute."""
+
+    class _LocalValue(BaseModel):
+        """Model visible only inside this function."""
+
+    class _PrivateLocalReferenceModel(SuperModelPydanticMixin):
+        """Model referring to the function-local model, with a private attribute."""
+
+        value: _LocalValue | None = None
+        _note: int = PrivateAttr(default=1)
+
+    return _PrivateLocalReferenceModel
