@@ -23,6 +23,7 @@ from tests.models.metadata import (
 )
 
 GenericType = TypeVar("GenericType", bound=int)
+LabelType = TypeVar("LabelType")
 
 
 class PlainUser(SuperModelMixin):
@@ -78,6 +79,14 @@ class PlainUserWithType(SuperModelMixin, Generic[GenericType]):
     def __init__(self, id: GenericType, name: str) -> None:
         self.id = id
         self.name = name
+
+
+class PlainLabel(Generic[LabelType]):
+    """Plain generic base carrying a label type."""
+
+
+class PlainLabeledUser(PlainUserWithType[int], PlainLabel[str]):
+    """Plain user binding a different type argument on each generic base."""
 
 
 class PlainThemeConfig(SuperModelMixin):
