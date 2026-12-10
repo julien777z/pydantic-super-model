@@ -20,6 +20,10 @@ class ThemeColorOptions:
         self.allow_gradients = allow_gradients
 
 
+class UnusedAnnotation:
+    """Metadata no test model carries."""
+
+
 class ColumnOptions:
     """Metadata options identifying a column."""
 
@@ -34,16 +38,14 @@ class SearchOptions:
         self.weight = weight
 
 
+THEME_COLOR_LABEL: Final = "theme_color"
+THEME_COLOR_OPTIONS: Final = ThemeColorOptions(palette="northern-lights", allow_gradients=True)
 MINIMUM_BOUND: Final = Gt(gt=0)
 MAXIMUM_BOUND: Final = Lt(lt=10)
 
 PrimaryKey = Annotated[int, PrimaryKeyAnnotation]
 OtherAnnotatedField = Annotated[int, OtherAnnotation]
-ThemeColorField = Annotated[
-    str,
-    "theme_color",
-    ThemeColorOptions(palette="northern-lights", allow_gradients=True),
-]
+ThemeColorField = Annotated[str, THEME_COLOR_LABEL, THEME_COLOR_OPTIONS]
 
 BareColumnField = Annotated[str, ColumnOptions(name="bare"), SearchOptions(weight=1)]
 OptionalColumnField = Annotated[str, ColumnOptions(name="optional")]

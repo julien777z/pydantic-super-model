@@ -1,6 +1,6 @@
 from typing import Annotated, ClassVar, Generic, TypeVar
 
-from pydantic_super_model import SuperModelMixin
+from pydantic_super_model import FieldNotImplemented, SuperModelMixin
 from tests.models.metadata import (
     BareColumnField,
     ColumnOptions,
@@ -21,6 +21,7 @@ from tests.models.metadata import (
     ThemeColorField,
     TrailingColumnField,
 )
+from tests.models.sample_values import ACCENT_COLOR, THEME_NAME, USER_NAME
 
 GenericType = TypeVar("GenericType", bound=int)
 LabelType = TypeVar("LabelType")
@@ -32,7 +33,7 @@ class PlainUser(SuperModelMixin):
     id: PrimaryKey
     name: str
 
-    def __init__(self, id: PrimaryKey, name: str) -> None:
+    def __init__(self, id: PrimaryKey, name: str = USER_NAME) -> None:
         self.id = id
         self.name = name
 
@@ -48,13 +49,24 @@ class FrozenPlainUser(PlainUser, metaclass=FrozenClassMeta):
     """Plain-class user whose class rejects new attributes."""
 
 
+class PlainOptionalPrimaryKeyUser(SuperModelMixin):
+    """Plain-class user whose primary key may be None."""
+
+    id: PrimaryKey | None
+    name: str
+
+    def __init__(self, id: PrimaryKey | None = None, name: str = USER_NAME) -> None:
+        self.id = id
+        self.name = name
+
+
 class PlainUserNoAnnotations(SuperModelMixin):
     """Plain-class user test model without annotations."""
 
     id: int
     name: str
 
-    def __init__(self, id: int, name: str) -> None:
+    def __init__(self, id: int, name: str = USER_NAME) -> None:
         self.id = id
         self.name = name
 
@@ -65,7 +77,7 @@ class PlainUserWithUnionAnnotation(SuperModelMixin):
     id: PrimaryKey | str
     name: str
 
-    def __init__(self, id: PrimaryKey | str, name: str) -> None:
+    def __init__(self, id: PrimaryKey | str, name: str = USER_NAME) -> None:
         self.id = id
         self.name = name
 
@@ -76,7 +88,7 @@ class PlainUserWithAnnotatedAnnotation(SuperModelMixin):
     id: Annotated[int, PrimaryKeyAnnotation]
     name: str
 
-    def __init__(self, id: Annotated[int, PrimaryKeyAnnotation], name: str) -> None:
+    def __init__(self, id: Annotated[int, PrimaryKeyAnnotation], name: str = USER_NAME) -> None:
         self.id = id
         self.name = name
 
@@ -87,7 +99,7 @@ class PlainUserWithType(SuperModelMixin, Generic[GenericType]):
     id: GenericType
     name: str
 
-    def __init__(self, id: GenericType, name: str) -> None:
+    def __init__(self, id: GenericType, name: str = USER_NAME) -> None:
         self.id = id
         self.name = name
 
@@ -100,13 +112,22 @@ class PlainLabeledUser(PlainUserWithType[int], PlainLabel[str]):
     """Plain user binding a different type argument on each generic base."""
 
 
+class PlainNotImplementedFieldModel(SuperModelMixin):
+    """Plain-class model with a field marked as not implemented."""
+
+    test_field: Annotated[int, FieldNotImplemented]
+
+    def __init__(self, test_field: int) -> None:
+        self.test_field = test_field
+
+
 class PlainThemeConfig(SuperModelMixin):
     """Plain-class theme config model with instance-based metadata annotation."""
 
     accent_color: ThemeColorField
     theme_name: str
 
-    def __init__(self, accent_color: ThemeColorField, theme_name: str) -> None:
+    def __init__(self, accent_color: ThemeColorField = ACCENT_COLOR, theme_name: str = THEME_NAME) -> None:
         self.accent_color = accent_color
         self.theme_name = theme_name
 
@@ -152,4 +173,4 @@ class PlainCountedUser(SuperModelMixin):
     """Plain user model whose type hint resolutions one test counts."""
 
     id: PrimaryKey = 0
-    name: str = ""
+    name: str = USER_NAME

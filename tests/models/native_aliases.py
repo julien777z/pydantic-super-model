@@ -23,18 +23,15 @@ type Identity[T] = T
 type AliasLoop = Identity[AliasLoop]
 
 
-class NativeAliasConfig(SuperModelPydanticMixin):
-    """Model declaring fields with the type statement."""
-
-    column: NativeColumnField | None = None
-    tagged: NativeTaggedColumnField = "tagged"
-
-
 class PlainNativeAliasConfig(SuperModelMixin):
     """Plain model declaring fields with the type statement."""
 
     column: NativeColumnField | None = None
     tagged: NativeTaggedColumnField = "tagged"
+
+
+class NativeAliasConfig(SuperModelPydanticMixin, PlainNativeAliasConfig):
+    """Model declaring fields with the type statement."""
 
 
 class PlainRecursiveAliasConfig(SuperModelMixin):

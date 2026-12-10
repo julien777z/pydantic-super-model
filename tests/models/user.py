@@ -1,31 +1,22 @@
 from typing import Annotated, Generic, TypeVar
 
-from pydantic import Field
+from pydantic import Field, PrivateAttr
 
-from pydantic_super_model import SuperModelPydanticMixin
+from pydantic_super_model import FieldNotImplemented, SuperModelPydanticMixin
 from tests.models.metadata import (
     MAXIMUM_BOUND,
     MINIMUM_BOUND,
     AliasValue,
-    BareColumnField,
     ColumnOptions,
-    ForwardedColumnField,
-    ForwardedTaggedColumnField,
-    GenericAliasedColumnField,
-    IdentityColumnField,
-    NestedAliasedColumnField,
-    NestedColumnField,
-    NestedForwardedColumnField,
-    NestedIdentityColumnField,
-    OptionalColumnField,
+    OtherAnnotatedField,
     PrimaryKey,
     PrimaryKeyAnnotation,
-    ScopedColumnField,
     SearchOptions,
     TaggedAlias,
-    TaggedColumnField,
     ThemeColorField,
 )
+from tests.models.plain_user import PlainAliasedColumnConfig, PlainColumnConfig, PlainCountedUser
+from tests.models.sample_values import ACCENT_COLOR, THEME_NAME, USER_NAME
 
 GenericType = TypeVar("GenericType", bound=int)
 
@@ -34,65 +25,109 @@ class User(SuperModelPydanticMixin):
     """User test model."""
 
     id: PrimaryKey
-    name: str
+    name: str = USER_NAME
+
+
+class InheritedUser(User):
+    """User model extended with a field carrying no metadata."""
+
+    email: str = "ada@example.com"
+
+
+class OptionalPrimaryKeyUser(SuperModelPydanticMixin):
+    """User model whose primary key defaults to None."""
+
+    id: PrimaryKey | None = None
+    name: str = USER_NAME
+
+
+class PrivateAttributeUser(SuperModelPydanticMixin):
+    """User model whose private attribute carries the same annotation as a field."""
+
+    id: PrimaryKey
+    _note: PrimaryKey = PrivateAttr(default=2)
+
+
+class NestedUnionUser(SuperModelPydanticMixin):
+    """User model whose primary key sits inside nested unions."""
+
+    id: (Annotated[int, PrimaryKeyAnnotation] | str) | float
+    name: str = USER_NAME
 
 
 class UserNoAnnotations(SuperModelPydanticMixin):
     """User test model without annotations."""
 
     id: int
-    name: str
+    name: str = USER_NAME
 
 
 class UserWithUnionAnnotation(SuperModelPydanticMixin):
     """User test model with union."""
 
     id: PrimaryKey | str
-    name: str
+    name: str = USER_NAME
 
 
 class UserWithAnnotatedAnnotation(SuperModelPydanticMixin):
     """User test model with annotated annotation."""
 
     id: Annotated[int, PrimaryKeyAnnotation]
-    name: str
+    name: str = USER_NAME
 
 
 class UserWithType(SuperModelPydanticMixin, Generic[GenericType]):
     """User test model with type."""
 
     id: GenericType
-    name: str
+    name: str = USER_NAME
+
+
+class KeyedRecord(SuperModelPydanticMixin):
+    """Model whose two fields carry different annotations."""
+
+    first: PrimaryKey
+    second: OtherAnnotatedField
+
+
+class TwoPrimaryKeyRecord(SuperModelPydanticMixin):
+    """Model whose two fields carry the same annotation."""
+
+    first_id: PrimaryKey
+    second_id: PrimaryKey
+
+
+class NotImplementedFieldModel(SuperModelPydanticMixin):
+    """Model with a required field marked as not implemented."""
+
+    test_field: Annotated[int, FieldNotImplemented]
+
+
+class OptionalNotImplementedFieldModel(SuperModelPydanticMixin):
+    """Model with an optional field marked as not implemented."""
+
+    test_field: Annotated[int | None, FieldNotImplemented] = None
+
+
+class NotImplementedPrivateAttributeModel(SuperModelPydanticMixin):
+    """Model with a private attribute marked as not implemented."""
+
+    _test_field: Annotated[int, FieldNotImplemented] = PrivateAttr(default=1)
 
 
 class ThemeConfig(SuperModelPydanticMixin):
     """Theme config model with instance-based metadata annotation."""
 
-    accent_color: ThemeColorField
-    theme_name: str
+    accent_color: ThemeColorField = ACCENT_COLOR
+    theme_name: str = THEME_NAME
 
 
-class ColumnConfig(SuperModelPydanticMixin):
+class ColumnConfig(SuperModelPydanticMixin, PlainColumnConfig):
     """Column config model covering every annotation shape carrying metadata."""
 
-    bare: BareColumnField
-    optional: OptionalColumnField | None
-    nested: NestedColumnField
-    unannotated: str
 
-
-class AliasedColumnConfig(SuperModelPydanticMixin):
+class AliasedColumnConfig(SuperModelPydanticMixin, PlainAliasedColumnConfig):
     """Model with named and specialized annotation aliases."""
-
-    column: NestedAliasedColumnField | None = None
-    generic: GenericAliasedColumnField[int] = 1
-    identity: IdentityColumnField = "value"
-    nested_identity: NestedIdentityColumnField = "nested"
-    tagged: TaggedColumnField = "tagged"
-    forwarded: ForwardedColumnField = "forwarded"
-    forwarded_tagged: ForwardedTaggedColumnField = "forwarded-tagged"
-    nested_forwarded: NestedForwardedColumnField = "nested-forwarded"
-    scoped: ScopedColumnField = "scoped"
 
 
 class InheritedColumnBase(SuperModelPydanticMixin):
@@ -126,11 +161,8 @@ class DerivedColumnConfig(GenericColumnConfig[Annotated[str, ColumnOptions(name=
     """Model deriving from a parametrized generic model."""
 
 
-class CountedUser(SuperModelPydanticMixin):
+class CountedUser(SuperModelPydanticMixin, PlainCountedUser):
     """User model whose type hint resolutions one test counts."""
-
-    id: PrimaryKey = 0
-    name: str = ""
 
 
 class BoundedConfig(SuperModelPydanticMixin):

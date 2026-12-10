@@ -11,8 +11,8 @@ from tests.models.native_aliases import (
 )
 
 
-class TestNativeAliases:
-    """Test that field lookup sees through aliases declared with the type statement."""
+class TestTypeStatementAliases:
+    """Test resolving metadata through aliases declared with the type statement."""
 
     @pytest.mark.parametrize("model", [NativeAliasConfig, PlainNativeAliasConfig], ids=["pydantic", "plain"])
     @pytest.mark.parametrize(
@@ -22,7 +22,7 @@ class TestNativeAliases:
             pytest.param("tagged", ["native-argument", "native-tagged"], id="generic"),
         ],
     )
-    def test_field_metadata_through_alias(
+    def test_field_metadata(
         self,
         model: type[SuperModelMixin],
         field: str,
@@ -32,7 +32,7 @@ class TestNativeAliases:
 
         assert [item.name for item in model.field_metadata(field, ColumnOptions)] == names
 
-    def test_alias_lookup_keeps_alias_identity(self) -> None:
+    def test_lookup_keeps_identity(self) -> None:
         """Test that looking up a type statement alias returns the alias with its metadata."""
 
         field = collect_annotated_fields(NativeAliasConfig, NativeColumnField)["column"]
@@ -50,14 +50,14 @@ class TestNativeAliases:
             pytest.param("loop", [], id="captured-argument"),
         ],
     )
-    def test_recursive_alias_terminates(self, field: str, names: list[str]) -> None:
+    def test_recursion_terminates(self, field: str, names: list[str]) -> None:
         """Test that metadata lookup stops at an alias already being expanded."""
 
         metadata = PlainRecursiveAliasConfig.field_metadata(field, ColumnOptions)
 
         assert [item.name for item in metadata] == names
 
-    def test_recursive_alias_without_match(self) -> None:
+    def test_recursion_unmatched(self) -> None:
         """Test that a recursive alias carrying no requested annotation matches nothing."""
 
         recursive = declared_type_hints(PlainRecursiveAliasConfig)["recursive"]
