@@ -16,7 +16,12 @@ from tests.models.metadata import (
     TaggedAlias,
     ThemeColorField,
 )
-from tests.models.plain_user import PlainAliasedColumnConfig, PlainColumnConfig, PlainCountedUser
+from tests.models.plain_user import (
+    PlainAliasedColumnConfig,
+    PlainColumnConfig,
+    PlainCountedUser,
+    PlainMatchCountedUser,
+)
 from tests.models.sample_values import ACCENT_COLOR, THEME_NAME, USER_NAME
 
 UserIdT = TypeVar("UserIdT", bound=int)
@@ -164,6 +169,10 @@ class DerivedColumnConfig(GenericColumnConfig[Annotated[str, ColumnOptions(name=
 
 class CountedUser(SuperModelPydanticMixin, PlainCountedUser):
     """User model whose type hint resolutions one test counts."""
+
+
+class MatchCountedUser(SuperModelPydanticMixin, PlainMatchCountedUser):
+    """User model whose annotation matches one test counts."""
 
 
 class BoundedConfig(SuperModelPydanticMixin):

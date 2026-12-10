@@ -6,30 +6,36 @@ Arguments = TypeVarTuple("Arguments")
 ResultT = TypeVar("ResultT")
 
 CLASS_CACHE_ATTRIBUTE: Final[str] = "__super_model_cache__"
+CLASS_CACHE_SIZE: Final[int] = 128
 
 
 def cache_per_class(
     function: Callable[[type[object], Unpack[Arguments]], ResultT],
 ) -> Callable[[type[object], Unpack[Arguments]], ResultT]:
-    """Cache a function of a class on that class, so the class stays free to be collected."""
+    """Cache a function's results on the class, keeping the class collectable and dropping the oldest."""
 
     @wraps(function)
     def cached(owner: type[object], *args: Unpack[Arguments]) -> ResultT:
-        cache: dict[Hashable, object] | None = owner.__dict__.get(CLASS_CACHE_ATTRIBUTE)
+        class_cache: dict[Callable[..., object], dict[Hashable, object]] | None = owner.__dict__.get(
+            CLASS_CACHE_ATTRIBUTE
+        )
 
-        if cache is None:
-            cache = {}
+        if class_cache is None:
+            class_cache = {}
 
             try:
-                setattr(owner, CLASS_CACHE_ATTRIBUTE, cache)
+                setattr(owner, CLASS_CACHE_ATTRIBUTE, class_cache)
             except (TypeError, AttributeError):
                 return function(owner, *args)
 
-        key = (function, args)
+        results = class_cache.setdefault(function, {})
 
-        if key not in cache:
-            cache[key] = function(owner, *args)
+        if args not in results:
+            if len(results) >= CLASS_CACHE_SIZE:
+                del results[next(iter(results))]
 
-        return cast(ResultT, cache[key])
+            results[args] = function(owner, *args)
+
+        return cast(ResultT, results[args])
 
     return cached

@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from pydantic_super_model.lib.annotation_matching import match_bound_annotation
 from pydantic_super_model.lib.class_cache import cache_per_class
 from pydantic_super_model.models.annotated_field_info import AnnotatedFieldInfo
+from pydantic_super_model.models.annotation_key import AnnotationKey
 from pydantic_super_model.models.bound_annotation import BoundAnnotation
 from pydantic_super_model.models.field_declaration import FieldDeclaration, PydanticFieldDeclaration
 
@@ -157,50 +158,57 @@ def field_constraints(
     )
 
 
-def match_declarations(
-    model: object,
-    declarations: Mapping[str, BoundAnnotation],
-    annotations: tuple[object, ...],
+@cache_per_class
+def matched_declarations(
+    model_type: type[object], fields_only: bool, annotation_keys: tuple[AnnotationKey, ...]
+) -> Mapping[str, AnnotatedFieldInfo]:
+    """Match a class's declarations, or only its Pydantic fields, once for all its instances."""
+
+    annotations = tuple(key.annotation for key in annotation_keys)
+    fields = model_type.model_fields if fields_only and issubclass(model_type, BaseModel) else None
+
+    return MappingProxyType(
+        {
+            field_name: annotation_match
+            for field_name, bound in bound_declarations(model_type).items()
+            if fields is None or field_name in fields
+            if (
+                annotation_match := match_bound_annotation(
+                    bound, annotations, field_constraints(model_type, field_name, bound)
+                )
+            )
+            is not None
+        }
+    )
+
+
+def collect_matches(
+    model: object, fields_only: bool, annotations: tuple[object, ...]
 ) -> dict[str, AnnotatedFieldInfo]:
-    """Return the declarations matching any requested annotation, with the model's values."""
+    """Return a model's matching declarations with its values, or without values for a class."""
 
     is_class = isinstance(model, type)
     model_type = model if is_class else type(model)
+    matches = matched_declarations(
+        model_type, fields_only, tuple(AnnotationKey(annotation) for annotation in annotations)
+    )
+
+    if is_class:
+        return dict(matches)
 
     return {
-        field_name: annotation_match.model_copy(
-            update={"value": None if is_class else getattr(model, field_name, None)}
-        )
-        for field_name, bound in declarations.items()
-        if (
-            annotation_match := match_bound_annotation(
-                bound, annotations, field_constraints(model_type, field_name, bound)
-            )
-        )
-        is not None
+        field_name: annotation_match.model_copy(update={"value": getattr(model, field_name, None)})
+        for field_name, annotation_match in matches.items()
     }
 
 
 def collect_annotated_declarations(model: object, *annotations: object) -> dict[str, AnnotatedFieldInfo]:
     """Collect annotated declarations, including any a model does not expose as a field."""
 
-    model_type = model if isinstance(model, type) else type(model)
-
-    return match_declarations(model, bound_declarations(model_type), annotations)
+    return collect_matches(model, False, annotations)
 
 
 def collect_annotated_fields(model: object, *annotations: object) -> dict[str, AnnotatedFieldInfo]:
     """Collect fields whose type hints carry any requested annotation."""
 
-    model_type = model if isinstance(model, type) else type(model)
-
-    if not issubclass(model_type, BaseModel):
-        return collect_annotated_declarations(model, *annotations)
-
-    declarations = {
-        field_name: bound
-        for field_name, bound in bound_declarations(model_type).items()
-        if field_name in model_type.model_fields
-    }
-
-    return match_declarations(model, declarations, annotations)
+    return collect_matches(model, True, annotations)

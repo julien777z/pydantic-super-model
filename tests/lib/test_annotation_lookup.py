@@ -9,6 +9,9 @@ from pydantic.fields import FieldInfo
 
 from pydantic_super_model import SuperModelMixin, collect_annotated_fields
 from pydantic_super_model.lib.annotation_lookup import pydantic_field_declarations
+from pydantic_super_model.lib.annotation_matching import match_bound_annotation
+from pydantic_super_model.models.annotated_field_info import AnnotatedFieldInfo
+from pydantic_super_model.models.bound_annotation import BoundAnnotation
 from tests.fixtures.model_kinds import ColumnModel, UserModel
 from tests.models.metadata import (
     MAXIMUM_BOUND,
@@ -20,7 +23,12 @@ from tests.models.metadata import (
     PrimaryKey,
     PrimaryKeyAnnotation,
 )
-from tests.models.plain_user import FrozenPlainUser, PlainClassVariableConfig, PlainCountedUser
+from tests.models.plain_user import (
+    FrozenPlainUser,
+    PlainClassVariableConfig,
+    PlainCountedUser,
+    PlainMatchCountedUser,
+)
 from tests.models.user import (
     BoundedConfig,
     ConstrainedKeyRecord,
@@ -28,6 +36,7 @@ from tests.models.user import (
     ForwardReferenceConfig,
     ForwardTarget,
     KeyedRecord,
+    MatchCountedUser,
     RebuiltConfig,
 )
 from tests.utils import create_annotated_field_info
@@ -162,6 +171,43 @@ class TestAnnotationLookup:
 
         assert lookups == [{"user_id": create_annotated_field_info(0, PrimaryKey, PrimaryKeyAnnotation)}] * 3
         assert resolved == [model]
+
+    @pytest.mark.parametrize("model", [MatchCountedUser, PlainMatchCountedUser], ids=["pydantic", "plain"])
+    def test_matches_once_per_class(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        model: type[MatchCountedUser] | type[PlainMatchCountedUser],
+    ) -> None:
+        """Test that lookups on many instances of one class match each declaration only once."""
+
+        matched: list[BoundAnnotation] = []
+
+        def _counting_match(
+            bound: BoundAnnotation, annotations: tuple[object, ...], constraints: tuple[object, ...] = ()
+        ) -> AnnotatedFieldInfo | None:
+            """Record each match before delegating to the real one."""
+
+            matched.append(bound)
+
+            return match_bound_annotation(bound, annotations, constraints)
+
+        monkeypatch.setattr(
+            "pydantic_super_model.lib.annotation_lookup.match_bound_annotation", _counting_match
+        )
+
+        user_ids = [1, 2, 3]
+        users = [model() for _ in user_ids]
+
+        for user, user_id in zip(users, user_ids):
+            user.user_id = user_id
+
+        lookups = [user.get_annotated_fields(PrimaryKey) for user in users]
+
+        assert lookups == [
+            {"user_id": create_annotated_field_info(user_id, PrimaryKey, PrimaryKeyAnnotation)}
+            for user_id in user_ids
+        ]
+        assert len(matched) == len(get_type_hints(model))
 
     def test_frees_looked_up_class(self, column_model: ColumnModel) -> None:
         """Test that a run-time class whose hints name it stays collectable once looked up."""

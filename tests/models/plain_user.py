@@ -174,3 +174,10 @@ class PlainCountedUser(SuperModelMixin):
 
     user_id: PrimaryKey = 0
     name: str = USER_NAME
+
+
+class PlainMatchCountedUser(SuperModelMixin):
+    """Plain user model whose annotation matches one test counts."""
+
+    user_id: PrimaryKey = 0
+    name: str = USER_NAME
