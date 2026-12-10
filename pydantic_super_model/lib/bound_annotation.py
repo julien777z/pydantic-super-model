@@ -210,6 +210,11 @@ class BoundAnnotation(BaseModel):
             if get_origin(node.annotation) is not Annotated:
                 metadata = node.nested_metadata
 
-            return AnnotatedFieldInfo(None, node.concrete_annotation(), metadata, matched_metadata)
+            return AnnotatedFieldInfo(
+                value=None,
+                annotation=node.concrete_annotation(),
+                metadata=metadata,
+                matched_metadata=matched_metadata,
+            )
 
         return None

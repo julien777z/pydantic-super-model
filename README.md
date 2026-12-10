@@ -242,11 +242,11 @@ On a plain class, call `validate_not_implemented_fields()` yourself, usually at 
 
 ## AnnotatedFieldInfo
 
-The `NamedTuple` returned by `get_annotated_fields` and `get_annotated_field_value`:
+The frozen Pydantic model returned by `get_annotated_fields` and `get_annotated_field_value`:
 
 | Field | Type | Description |
 |---|---|---|
-| `value` | `Any` | The field's current value |
+| `value` | `object` | The field's current value |
 | `annotation` | `object` | The full type annotation |
 | `metadata` | `tuple[object, ...]` | All metadata from `Annotated` |
 | `matched_metadata` | `tuple[object, ...]` | Only the metadata that matched the query |

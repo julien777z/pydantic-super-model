@@ -178,7 +178,9 @@ class TestAnnotatedFields:
         )
 
         assert int_model.get_annotated_fields(PrimaryKeyAnnotation) == {"id": expected}
-        assert str_model.get_annotated_fields(PrimaryKeyAnnotation) == {"id": expected._replace(value="x")}
+        assert str_model.get_annotated_fields(PrimaryKeyAnnotation) == {
+            "id": expected.model_copy(update={"value": "x"})
+        }
 
     def test_omits_unset_default_none_values(self) -> None:
         """Test that it omits default None values when the field was not explicitly set."""

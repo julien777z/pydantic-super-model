@@ -205,7 +205,7 @@ class TestClassLevelAnnotatedFields:
         class_fields = collect_annotated_fields(User, PrimaryKey)
 
         assert list(class_fields) == list(instance_fields)
-        assert class_fields["id"] == instance_fields["id"]._replace(value=None)
+        assert class_fields["id"] == instance_fields["id"].model_copy(update={"value": None})
 
     def test_returns_empty_when_no_annotations_are_requested(self) -> None:
         """Test that requesting no annotations from a class returns an empty mapping."""

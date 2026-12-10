@@ -133,7 +133,9 @@ def match_declarations(
     is_class = isinstance(model, type)
 
     return {
-        field_name: annotation_match._replace(value=None if is_class else getattr(model, field_name, None))
+        field_name: annotation_match.model_copy(
+            update={"value": None if is_class else getattr(model, field_name, None)}
+        )
         for field_name, declaration in declarations.items()
         if (annotation_match := declaration.find_match(annotations)) is not None
     }

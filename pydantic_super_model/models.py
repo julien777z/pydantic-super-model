@@ -1,10 +1,12 @@
-from typing import Any, NamedTuple
+from pydantic import BaseModel, ConfigDict
 
 
-class AnnotatedFieldInfo(NamedTuple):
+class AnnotatedFieldInfo(BaseModel):
     """Store a matched annotated field value and its metadata."""
 
-    value: Any
+    model_config = ConfigDict(frozen=True)
+
+    value: object
     annotation: object
     metadata: tuple[object, ...]
     matched_metadata: tuple[object, ...]
