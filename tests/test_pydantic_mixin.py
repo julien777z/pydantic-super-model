@@ -1,6 +1,7 @@
 import pytest
 
 from pydantic_super_model import FieldNotImplemented
+from tests.models.local_scope import create_local_reference_model, create_marked_local_reference_model
 from tests.models.metadata import PrimaryKey
 from tests.models.user import (
     NotImplementedFieldModel,
@@ -31,6 +32,17 @@ class TestSuperModelPydanticMixin:
         """Test that an unset optional not-implemented field is left out of validation."""
 
         assert not OptionalNotImplementedFieldModel().get_annotated_declarations(FieldNotImplemented)
+
+    def test_constructs_with_local_reference(self) -> None:
+        """Test that a model naming a function-local class under postponed annotations constructs."""
+
+        assert create_local_reference_model()().model_fields_set == set()
+
+    def test_rejects_marked_local_reference(self) -> None:
+        """Test that a not-implemented field is still rejected when other hints name a local class."""
+
+        with pytest.raises(NotImplementedError):
+            create_marked_local_reference_model()()
 
     def test_omits_unset_none(self) -> None:
         """Test that a default None the caller never supplied is not returned."""

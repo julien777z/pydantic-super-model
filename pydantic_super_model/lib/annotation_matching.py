@@ -74,3 +74,9 @@ def matching_metadata(
     """Return a field declaration's metadata instances of the requested types, outermost first."""
 
     return tuple(item for item in declared_metadata(declaration) if isinstance(item, metadata_types))
+
+
+def carries_annotation(declaration: FieldDeclaration, annotations: tuple[object, ...]) -> bool:
+    """Return whether a field declaration carries metadata matching any requested annotation."""
+
+    return any(matches_requested_annotation(item, annotations) for item in declared_metadata(declaration))

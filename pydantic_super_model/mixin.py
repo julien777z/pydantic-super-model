@@ -1,3 +1,5 @@
+from collections.abc import Collection
+
 from pydantic_super_model.annotations import FieldNotImplemented
 from pydantic_super_model.lib.annotation_lookup import (
     collect_annotated_declarations,
@@ -10,18 +12,20 @@ from pydantic_super_model.lib.generic_resolution import resolve_generic_type
 from pydantic_super_model.models.annotated_field_info import AnnotatedFieldInfo
 
 
+def assert_implemented_fields(field_names: Collection[str]) -> None:
+    """Raise when any field is marked as intentionally not implemented."""
+
+    if field_names:
+        raise NotImplementedError(f"Fields {list(field_names)} are not implemented and should be removed.")
+
+
 class SuperModelMixin:
     """Mixin for annotation introspection and generic type resolution."""
 
     def validate_not_implemented_fields(self) -> None:
         """Reject declarations marked as intentionally not implemented."""
 
-        not_implemented_fields = self.get_annotated_declarations(FieldNotImplemented)
-
-        if not_implemented_fields:
-            raise NotImplementedError(
-                f"Fields {list(not_implemented_fields)} are not implemented and should be removed."
-            )
+        assert_implemented_fields(self.get_annotated_declarations(FieldNotImplemented).keys())
 
     def get_type(self) -> type | None:
         """Get the concrete generic type parameter for the instance."""

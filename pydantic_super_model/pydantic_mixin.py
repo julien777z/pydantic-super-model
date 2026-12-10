@@ -2,7 +2,10 @@ from typing import Self
 
 from pydantic import BaseModel, model_validator
 
-from pydantic_super_model.mixin import SuperModelMixin
+from pydantic_super_model.annotations import FieldNotImplemented
+from pydantic_super_model.lib.annotation_lookup import collect_annotated_declarations, field_declarations
+from pydantic_super_model.lib.annotation_matching import carries_annotation
+from pydantic_super_model.mixin import SuperModelMixin, assert_implemented_fields
 from pydantic_super_model.models.annotated_field_info import AnnotatedFieldInfo
 
 
@@ -29,6 +32,28 @@ class SuperModelPydanticMixin(SuperModelMixin, BaseModel):
         self.validate_not_implemented_fields()
 
         return self
+
+    def validate_not_implemented_fields(self) -> None:
+        """Reject set fields and private attributes marked as intentionally not implemented."""
+
+        model_type = type(self)
+        marked_fields = [
+            field_name
+            for field_name, declaration in field_declarations(model_type).items()
+            if carries_annotation(declaration, (FieldNotImplemented,))
+            and (field_name in self.model_fields_set or getattr(self, field_name) is not None)
+        ]
+
+        if model_type.__private_attributes__:
+            marked_fields += [
+                name
+                for name in omit_unset_none_values(
+                    self, collect_annotated_declarations(self, FieldNotImplemented)
+                )
+                if name in model_type.__private_attributes__
+            ]
+
+        assert_implemented_fields(marked_fields)
 
     def get_annotated_fields(self, *annotations: object) -> dict[str, AnnotatedFieldInfo]:
         """Return matched annotated fields, omitting unset default None values."""
