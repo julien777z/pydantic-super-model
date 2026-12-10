@@ -38,5 +38,8 @@ jobs:
       - name: Check import order with isort
         run: poetry run isort --check-only .
 
+      - name: Lint with Pylint
+        run: poetry run pylint pydantic_super_model
+
       - name: Type check with Pyright
         run: poetry run pyright
