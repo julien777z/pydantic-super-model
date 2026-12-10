@@ -36,7 +36,7 @@ class TestResolveGenericType:
         assert resolve_generic_type(alias, PlainLabel) is expected
 
     def test_frees_resolved_class(self) -> None:
-        """Test that resolving a class created at run time, even one its type argument refers back to, leaves it free."""
+        """Test that a run-time class its type argument refers back to stays collectable once resolved."""
 
         runtime_label = new_class("RuntimeLabel")
         runtime_user = new_class("RuntimeUser", (PlainLabel[runtime_label],))

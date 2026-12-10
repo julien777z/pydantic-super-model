@@ -23,18 +23,18 @@ from tests.models.metadata import (
 )
 from tests.models.sample_values import ACCENT_COLOR, THEME_NAME, USER_NAME
 
-GenericType = TypeVar("GenericType", bound=int)
-LabelType = TypeVar("LabelType")
+UserIdT = TypeVar("UserIdT", bound=int)
+LabelT = TypeVar("LabelT")
 
 
 class PlainUser(SuperModelMixin):
     """Plain-class user test model."""
 
-    id: PrimaryKey
+    user_id: PrimaryKey
     name: str
 
-    def __init__(self, id: PrimaryKey, name: str = USER_NAME) -> None:
-        self.id = id
+    def __init__(self, user_id: PrimaryKey, name: str = USER_NAME) -> None:
+        self.user_id = user_id
         self.name = name
 
 
@@ -52,59 +52,59 @@ class FrozenPlainUser(PlainUser, metaclass=FrozenClassMeta):
 class PlainOptionalPrimaryKeyUser(SuperModelMixin):
     """Plain-class user whose primary key may be None."""
 
-    id: PrimaryKey | None
+    user_id: PrimaryKey | None
     name: str
 
-    def __init__(self, id: PrimaryKey | None = None, name: str = USER_NAME) -> None:
-        self.id = id
+    def __init__(self, user_id: PrimaryKey | None = None, name: str = USER_NAME) -> None:
+        self.user_id = user_id
         self.name = name
 
 
 class PlainUserNoAnnotations(SuperModelMixin):
     """Plain-class user test model without annotations."""
 
-    id: int
+    user_id: int
     name: str
 
-    def __init__(self, id: int, name: str = USER_NAME) -> None:
-        self.id = id
+    def __init__(self, user_id: int, name: str = USER_NAME) -> None:
+        self.user_id = user_id
         self.name = name
 
 
 class PlainUserWithUnionAnnotation(SuperModelMixin):
     """Plain-class user test model with union."""
 
-    id: PrimaryKey | str
+    user_id: PrimaryKey | str
     name: str
 
-    def __init__(self, id: PrimaryKey | str, name: str = USER_NAME) -> None:
-        self.id = id
+    def __init__(self, user_id: PrimaryKey | str, name: str = USER_NAME) -> None:
+        self.user_id = user_id
         self.name = name
 
 
 class PlainUserWithAnnotatedAnnotation(SuperModelMixin):
     """Plain-class user test model with annotated annotation."""
 
-    id: Annotated[int, PrimaryKeyAnnotation]
+    user_id: Annotated[int, PrimaryKeyAnnotation]
     name: str
 
-    def __init__(self, id: Annotated[int, PrimaryKeyAnnotation], name: str = USER_NAME) -> None:
-        self.id = id
+    def __init__(self, user_id: Annotated[int, PrimaryKeyAnnotation], name: str = USER_NAME) -> None:
+        self.user_id = user_id
         self.name = name
 
 
-class PlainUserWithType(SuperModelMixin, Generic[GenericType]):
+class PlainUserWithType(SuperModelMixin, Generic[UserIdT]):
     """Plain-class user test model with type."""
 
-    id: GenericType
+    user_id: UserIdT
     name: str
 
-    def __init__(self, id: GenericType, name: str = USER_NAME) -> None:
-        self.id = id
+    def __init__(self, user_id: UserIdT, name: str = USER_NAME) -> None:
+        self.user_id = user_id
         self.name = name
 
 
-class PlainLabel(Generic[LabelType]):
+class PlainLabel(Generic[LabelT]):
     """Plain generic base carrying a label type."""
 
 
@@ -172,5 +172,5 @@ class PlainClassVariableConfig(SuperModelMixin):
 class PlainCountedUser(SuperModelMixin):
     """Plain user model whose type hint resolutions one test counts."""
 
-    id: PrimaryKey = 0
+    user_id: PrimaryKey = 0
     name: str = USER_NAME

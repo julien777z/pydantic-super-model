@@ -1,18 +1,32 @@
 import importlib
 
+from pydantic_super_model import (
+    AnnotatedFieldInfo,
+    FieldNotImplemented,
+    SuperModelMixin,
+    SuperModelPydanticMixin,
+    collect_annotated_fields,
+    find_annotation_match,
+    resolve_generic_type,
+)
+
 
 class TestPublicApi:
     """Test the names the package root exports."""
 
     def test_exports(self) -> None:
-        """Test that the package root exports exactly the supported names."""
+        """Test that the package root exports exactly the supported objects, each once."""
 
-        assert importlib.import_module("pydantic_super_model").__all__ == [
-            "AnnotatedFieldInfo",
-            "FieldNotImplemented",
-            "SuperModelPydanticMixin",
-            "SuperModelMixin",
-            "collect_annotated_fields",
-            "find_annotation_match",
-            "resolve_generic_type",
-        ]
+        package = importlib.import_module("pydantic_super_model")
+        exported = [getattr(package, name) for name in package.__all__]
+
+        assert len(exported) == len(set(package.__all__))
+        assert set(exported) == {
+            AnnotatedFieldInfo,
+            FieldNotImplemented,
+            SuperModelMixin,
+            SuperModelPydanticMixin,
+            collect_annotated_fields,
+            find_annotation_match,
+            resolve_generic_type,
+        }

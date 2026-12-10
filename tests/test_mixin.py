@@ -2,9 +2,9 @@ from typing import Final
 
 import pytest
 
+from pydantic_super_model import SuperModelMixin
 from tests.fixtures.model_kinds import (
     ColumnModel,
-    GenericUserModel,
     OptionalPrimaryKeyUserModel,
     PrimaryKeyUserModel,
     ThemeModel,
@@ -22,9 +22,21 @@ from tests.models.metadata import (
     ThemeColorOptions,
     UnusedAnnotation,
 )
-from tests.models.plain_user import PlainNotImplementedFieldModel, PlainOptionalPrimaryKeyUser
+from tests.models.plain_user import (
+    PlainNotImplementedFieldModel,
+    PlainOptionalPrimaryKeyUser,
+    PlainUser,
+    PlainUserWithType,
+)
 from tests.models.sample_values import ACCENT_COLOR
-from tests.models.user import InheritedColumnChild, InheritedUser, TwoPrimaryKeyRecord
+from tests.models.user import (
+    InheritedColumnChild,
+    InheritedUser,
+    OptionalPrimaryKeyUser,
+    TwoPrimaryKeyRecord,
+    User,
+    UserWithType,
+)
 from tests.utils import create_annotated_field_info
 
 USER_IDS: Final = [pytest.param(1, id="truthy"), pytest.param(0, id="falsy")]
@@ -34,37 +46,39 @@ class TestSuperModelMixin:
     """Test the mixin's annotation introspection and generic type resolution."""
 
     @pytest.mark.parametrize("user_id", USER_IDS)
-    def test_matches_primary_key(self, primary_key_user_model: PrimaryKeyUserModel, user_id: int) -> None:
-        """Test that a field carrying the requested alias is returned with its value."""
+    @pytest.mark.parametrize(
+        ("annotation", "matched_metadata"),
+        [
+            pytest.param(PrimaryKey, (), id="alias"),
+            pytest.param(PrimaryKeyAnnotation, (PrimaryKeyAnnotation,), id="metadata-class"),
+        ],
+    )
+    def test_matches_primary_key(
+        self,
+        primary_key_user_model: PrimaryKeyUserModel,
+        user_id: int,
+        annotation: object,
+        matched_metadata: tuple[object, ...],
+    ) -> None:
+        """Test that a field is matched by its alias or its metadata class and returned with its value."""
 
-        user = primary_key_user_model(id=user_id)
-
-        assert user.get_annotated_fields(PrimaryKey) == {
-            "id": create_annotated_field_info(user_id, PrimaryKey, PrimaryKeyAnnotation)
-        }
-
-    def test_matches_metadata_class(self, primary_key_user_model: PrimaryKeyUserModel) -> None:
-        """Test that a field is matched by the class of the metadata it carries."""
-
-        user = primary_key_user_model(id=1)
-
-        assert user.get_annotated_fields(PrimaryKeyAnnotation) == {
-            "id": create_annotated_field_info(
-                1, PrimaryKey, PrimaryKeyAnnotation, matched_metadata=(PrimaryKeyAnnotation,)
+        assert primary_key_user_model(user_id=user_id).get_annotated_fields(annotation) == {
+            "user_id": create_annotated_field_info(
+                user_id, PrimaryKey, PrimaryKeyAnnotation, matched_metadata=matched_metadata
             )
         }
 
     def test_matches_bare_type(self, unannotated_user_model: UnannotatedUserModel) -> None:
         """Test that a field whose type hint is exactly a requested type is matched."""
 
-        assert unannotated_user_model(id=1).get_annotated_fields(int) == {
-            "id": create_annotated_field_info(1, int)
+        assert unannotated_user_model(user_id=1).get_annotated_fields(int) == {
+            "user_id": create_annotated_field_info(1, int)
         }
 
     def test_unannotated_fields_match_nothing(self, unannotated_user_model: UnannotatedUserModel) -> None:
         """Test that fields carrying no metadata do not match an annotation."""
 
-        assert not unannotated_user_model(id=1).get_annotated_fields(PrimaryKey)
+        assert not unannotated_user_model(user_id=1).get_annotated_fields(PrimaryKey)
 
     @pytest.mark.parametrize(
         "annotations",
@@ -73,24 +87,21 @@ class TestSuperModelMixin:
     def test_unmatched_annotations(self, user_model: UserModel, annotations: tuple[object, ...]) -> None:
         """Test that requesting no annotation, or one no field carries, matches nothing."""
 
-        assert not user_model(id=1).get_annotated_fields(*annotations)
+        assert not user_model(user_id=1).get_annotated_fields(*annotations)
 
-    def test_includes_explicit_none(
-        self, optional_primary_key_user_model: OptionalPrimaryKeyUserModel
-    ) -> None:
-        """Test that a field explicitly set to None is returned."""
-
-        user = optional_primary_key_user_model(id=None)
+    @pytest.mark.parametrize(
+        "user",
+        [
+            pytest.param(OptionalPrimaryKeyUser(user_id=None), id="pydantic-explicit"),
+            pytest.param(PlainOptionalPrimaryKeyUser(user_id=None), id="plain-explicit"),
+            pytest.param(PlainOptionalPrimaryKeyUser(), id="plain-unset"),
+        ],
+    )
+    def test_includes_none(self, user: OptionalPrimaryKeyUser | PlainOptionalPrimaryKeyUser) -> None:
+        """Test that a None value is returned when set, or on a plain class that cannot tell it was unset."""
 
         assert user.get_annotated_fields(PrimaryKey) == {
-            "id": create_annotated_field_info(None, PrimaryKey, PrimaryKeyAnnotation)
-        }
-
-    def test_plain_includes_unset_none(self) -> None:
-        """Test that a plain class reports a None it was never given, having no record of set fields."""
-
-        assert PlainOptionalPrimaryKeyUser().get_annotated_fields(PrimaryKey) == {
-            "id": create_annotated_field_info(None, PrimaryKey, PrimaryKeyAnnotation)
+            "user_id": create_annotated_field_info(None, PrimaryKey, PrimaryKeyAnnotation)
         }
 
     def test_returns_metadata_instances(self, theme_model: ThemeModel) -> None:
@@ -109,17 +120,17 @@ class TestSuperModelMixin:
     def test_includes_inherited_fields(self) -> None:
         """Test that annotated fields inherited from a parent model are returned."""
 
-        assert InheritedUser(id=5).get_annotated_fields(PrimaryKey) == {
-            "id": create_annotated_field_info(5, PrimaryKey, PrimaryKeyAnnotation)
+        assert InheritedUser(user_id=5).get_annotated_fields(PrimaryKey) == {
+            "user_id": create_annotated_field_info(5, PrimaryKey, PrimaryKeyAnnotation)
         }
 
     @pytest.mark.parametrize("user_id", USER_IDS)
     def test_value_returns_first_match(self, user_model: UserModel, user_id: int) -> None:
         """Test that the matched field's info is returned, whatever its value's truthiness."""
 
-        assert user_model(id=user_id).get_annotated_field_value(PrimaryKey) == create_annotated_field_info(
-            user_id, PrimaryKey, PrimaryKeyAnnotation
-        )
+        assert user_model(user_id=user_id).get_annotated_field_value(
+            PrimaryKey
+        ) == create_annotated_field_info(user_id, PrimaryKey, PrimaryKeyAnnotation)
 
     def test_value_follows_definition_order(self) -> None:
         """Test that the first field in definition order is returned when several match."""
@@ -133,7 +144,7 @@ class TestSuperModelMixin:
     def test_value_raises_without_match(self, unannotated_user_model: UnannotatedUserModel) -> None:
         """Test that a missing match raises unless undefined values are allowed."""
 
-        user = unannotated_user_model(id=1)
+        user = unannotated_user_model(user_id=1)
 
         with pytest.raises(ValueError):
             user.get_annotated_field_value(PrimaryKey)
@@ -143,7 +154,7 @@ class TestSuperModelMixin:
     def test_value_raises_on_none(self, optional_primary_key_user_model: OptionalPrimaryKeyUserModel) -> None:
         """Test that a None value raises unless None is allowed."""
 
-        user = optional_primary_key_user_model(id=None)
+        user = optional_primary_key_user_model(user_id=None)
 
         with pytest.raises(ValueError):
             user.get_annotated_field_value(PrimaryKey)
@@ -152,15 +163,19 @@ class TestSuperModelMixin:
             None, PrimaryKey, PrimaryKeyAnnotation
         )
 
-    def test_get_type_parametrized(self, generic_user_model: GenericUserModel) -> None:
-        """Test that an instance reports the type argument it was built with."""
+    @pytest.mark.parametrize(
+        ("user", "expected"),
+        [
+            pytest.param(UserWithType[int](user_id=1), int, id="pydantic-parametrized"),
+            pytest.param(PlainUserWithType[int](user_id=1), int, id="plain-parametrized"),
+            pytest.param(User(user_id=1), None, id="pydantic-unparametrized"),
+            pytest.param(PlainUser(user_id=1), None, id="plain-unparametrized"),
+        ],
+    )
+    def test_get_type(self, user: SuperModelMixin, expected: type[object] | None) -> None:
+        """Test that an instance reports the type argument it was built with, or None without one."""
 
-        assert generic_user_model(id=1).get_type() is int
-
-    def test_get_type_unparametrized(self, user_model: UserModel) -> None:
-        """Test that an instance of a non-generic model reports no type argument."""
-
-        assert user_model(id=1).get_type() is None
+        assert user.get_type() is expected
 
     def test_validation_rejects_marked_field(self) -> None:
         """Test that validating a plain instance with a not-implemented field raises."""
@@ -171,7 +186,7 @@ class TestSuperModelMixin:
     def test_validation_passes_without_markers(self, user_model: UserModel) -> None:
         """Test that validating an instance without not-implemented fields passes."""
 
-        user_model(id=1).validate_not_implemented_fields()
+        user_model(user_id=1).validate_not_implemented_fields()
 
     @pytest.mark.parametrize(
         ("field_name", "names"),

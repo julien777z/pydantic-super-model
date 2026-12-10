@@ -29,9 +29,11 @@ class TestAnnotationLookup:
         """Test that a class yields the same matches as its instance, without values."""
 
         class_fields = collect_annotated_fields(user_model, PrimaryKey)
-        instance_fields = collect_annotated_fields(user_model(id=1), PrimaryKey)
+        instance_fields = collect_annotated_fields(user_model(user_id=1), PrimaryKey)
 
-        assert class_fields == {"id": create_annotated_field_info(None, PrimaryKey, PrimaryKeyAnnotation)}
+        assert class_fields == {
+            "user_id": create_annotated_field_info(None, PrimaryKey, PrimaryKeyAnnotation)
+        }
         assert class_fields == {
             name: field.model_copy(update={"value": None}) for name, field in instance_fields.items()
         }
@@ -76,7 +78,7 @@ class TestAnnotationLookup:
         ("model", "field_names"),
         [
             pytest.param(int, set[str](), id="built-in"),
-            pytest.param(FrozenPlainUser, {"id"}, id="frozen-metaclass"),
+            pytest.param(FrozenPlainUser, {"user_id"}, id="frozen-metaclass"),
         ],
     )
     def test_class_rejecting_attributes(self, model: type[object], field_names: set[str]) -> None:
@@ -103,11 +105,11 @@ class TestAnnotationLookup:
 
         lookups = [model().get_annotated_fields(PrimaryKey) for _ in range(3)]
 
-        assert lookups == [{"id": create_annotated_field_info(0, PrimaryKey, PrimaryKeyAnnotation)}] * 3
+        assert lookups == [{"user_id": create_annotated_field_info(0, PrimaryKey, PrimaryKeyAnnotation)}] * 3
         assert resolved == [model]
 
     def test_frees_looked_up_class(self, column_model: ColumnModel) -> None:
-        """Test that looking up a class created at run time, even one whose hints name it, leaves it collectable."""
+        """Test that a run-time class whose hints name it stays collectable once looked up."""
 
         runtime_config: type[SuperModelMixin] = new_class("RuntimeColumnConfig", (column_model,))
         runtime_config.__annotations__ = {"parent": runtime_config | None}

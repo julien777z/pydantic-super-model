@@ -50,6 +50,8 @@ line_length = 110
 [tool.pylint.'MESSAGES CONTROL']
 disable = [
     "missing-module-docstring",
+    # Marker, metadata and data model classes carry no behavior by design.
+    "too-few-public-methods",
 ]
 
 [tool.pylint.format]

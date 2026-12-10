@@ -254,10 +254,10 @@ The frozen Pydantic model returned by `get_annotated_fields` and `get_annotated_
 ## Local Development
 
 ```bash
-poetry install                           # install
-poetry run pytest                        # run the tests
-poetry run black .                       # format
-poetry run isort .                       # sort imports
-poetry run pylint pydantic_super_model   # lint
-poetry run pyright                       # type check
+poetry install                                                 # install
+poetry run pytest                                              # run the tests
+poetry run black .                                             # format
+poetry run isort .                                             # sort imports
+poetry run pylint pydantic_super_model tests .github/scripts   # lint
+poetry run pyright                                             # type check
 ```

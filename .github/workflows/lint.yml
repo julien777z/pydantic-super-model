@@ -40,3 +40,6 @@ jobs:
 
       - name: Type check with Pyright
         run: poetry run pyright
+
+      - name: Lint with Pylint
+        run: poetry run pylint pydantic_super_model tests .github/scripts

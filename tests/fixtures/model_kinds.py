@@ -10,7 +10,6 @@ from tests.models.plain_user import (
     PlainUser,
     PlainUserNoAnnotations,
     PlainUserWithAnnotatedAnnotation,
-    PlainUserWithType,
     PlainUserWithUnionAnnotation,
 )
 from tests.models.user import (
@@ -21,7 +20,6 @@ from tests.models.user import (
     User,
     UserNoAnnotations,
     UserWithAnnotatedAnnotation,
-    UserWithType,
     UserWithUnionAnnotation,
 )
 
@@ -37,7 +35,6 @@ PrimaryKeyUserModel = (
 )
 UnannotatedUserModel = type[UserNoAnnotations] | type[PlainUserNoAnnotations]
 OptionalPrimaryKeyUserModel = type[OptionalPrimaryKeyUser] | type[PlainOptionalPrimaryKeyUser]
-GenericUserModel = type[UserWithType[int]] | type[PlainUserWithType[int]]
 ThemeModel = type[ThemeConfig] | type[PlainThemeConfig]
 ColumnModel = type[ColumnConfig] | type[PlainColumnConfig]
 AliasedModel = type[AliasedColumnConfig] | type[PlainAliasedColumnConfig]
@@ -45,7 +42,7 @@ AliasedModel = type[AliasedColumnConfig] | type[PlainAliasedColumnConfig]
 
 @pytest.fixture(name="user_model", params=[User, PlainUser], ids=MODEL_KINDS)
 def user_model_fixture(request: pytest.FixtureRequest) -> UserModel:
-    """Return each user model whose id is a primary key."""
+    """Return each user model whose user_id is a primary key."""
 
     return request.param
 
@@ -84,15 +81,6 @@ def unannotated_user_model_fixture(request: pytest.FixtureRequest) -> Unannotate
 )
 def optional_primary_key_user_model_fixture(request: pytest.FixtureRequest) -> OptionalPrimaryKeyUserModel:
     """Return each user model whose primary key may be None."""
-
-    return request.param
-
-
-@pytest.fixture(
-    name="generic_user_model", params=[UserWithType[int], PlainUserWithType[int]], ids=MODEL_KINDS
-)
-def generic_user_model_fixture(request: pytest.FixtureRequest) -> GenericUserModel:
-    """Return each user model parametrized with int."""
 
     return request.param
 

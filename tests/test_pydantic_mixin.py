@@ -40,4 +40,4 @@ class TestSuperModelPydanticMixin:
     def test_omits_private_attributes(self) -> None:
         """Test that a private attribute carrying the annotation is not reported as a field."""
 
-        assert set(PrivateAttributeUser(id=1).get_annotated_fields(PrimaryKey)) == {"id"}
+        assert set(PrivateAttributeUser(user_id=1).get_annotated_fields(PrimaryKey)) == {"user_id"}

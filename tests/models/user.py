@@ -18,13 +18,13 @@ from tests.models.metadata import (
 from tests.models.plain_user import PlainAliasedColumnConfig, PlainColumnConfig, PlainCountedUser
 from tests.models.sample_values import ACCENT_COLOR, THEME_NAME, USER_NAME
 
-GenericType = TypeVar("GenericType", bound=int)
+UserIdT = TypeVar("UserIdT", bound=int)
 
 
 class User(SuperModelPydanticMixin):
     """User test model."""
 
-    id: PrimaryKey
+    user_id: PrimaryKey
     name: str = USER_NAME
 
 
@@ -37,49 +37,49 @@ class InheritedUser(User):
 class OptionalPrimaryKeyUser(SuperModelPydanticMixin):
     """User model whose primary key defaults to None."""
 
-    id: PrimaryKey | None = None
+    user_id: PrimaryKey | None = None
     name: str = USER_NAME
 
 
 class PrivateAttributeUser(SuperModelPydanticMixin):
     """User model whose private attribute carries the same annotation as a field."""
 
-    id: PrimaryKey
+    user_id: PrimaryKey
     _note: PrimaryKey = PrivateAttr(default=2)
 
 
 class NestedUnionUser(SuperModelPydanticMixin):
     """User model whose primary key sits inside nested unions."""
 
-    id: (Annotated[int, PrimaryKeyAnnotation] | str) | float
+    user_id: (Annotated[int, PrimaryKeyAnnotation] | str) | float
     name: str = USER_NAME
 
 
 class UserNoAnnotations(SuperModelPydanticMixin):
     """User test model without annotations."""
 
-    id: int
+    user_id: int
     name: str = USER_NAME
 
 
 class UserWithUnionAnnotation(SuperModelPydanticMixin):
     """User test model with union."""
 
-    id: PrimaryKey | str
+    user_id: PrimaryKey | str
     name: str = USER_NAME
 
 
 class UserWithAnnotatedAnnotation(SuperModelPydanticMixin):
     """User test model with annotated annotation."""
 
-    id: Annotated[int, PrimaryKeyAnnotation]
+    user_id: Annotated[int, PrimaryKeyAnnotation]
     name: str = USER_NAME
 
 
-class UserWithType(SuperModelPydanticMixin, Generic[GenericType]):
+class UserWithType(SuperModelPydanticMixin, Generic[UserIdT]):
     """User test model with type."""
 
-    id: GenericType
+    user_id: UserIdT
     name: str = USER_NAME
 
 

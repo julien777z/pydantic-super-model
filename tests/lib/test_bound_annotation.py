@@ -203,8 +203,8 @@ class TestBoundAnnotation:
     def test_nested_union_match(self, user_id: int | str) -> None:
         """Test that the annotated member of nested unions is matched whichever member holds the value."""
 
-        assert NestedUnionUser(id=user_id).get_annotated_fields(PrimaryKeyAnnotation) == {
-            "id": create_annotated_field_info(
+        assert NestedUnionUser(user_id=user_id).get_annotated_fields(PrimaryKeyAnnotation) == {
+            "user_id": create_annotated_field_info(
                 user_id,
                 Annotated[int, PrimaryKeyAnnotation],
                 PrimaryKeyAnnotation,
