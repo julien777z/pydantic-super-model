@@ -1,3 +1,6 @@
+from pydantic_super_model import SuperModelMixin
+from pydantic_super_model.generic_resolution import resolve_generic_type
+from tests.models.plain_user import PlainLabel, PlainLabeledUser, PlainUserWithType
 from tests.models.user import User, UserWithType
 
 
@@ -28,3 +31,15 @@ class TestGenerics:
 
         assert first_result is int
         assert second_result is int
+
+    def test_subclass_resolves_its_own_type_after_its_parent(self) -> None:
+        """Test that a parametrized subclass resolves its own type after its parent was resolved."""
+
+        assert resolve_generic_type(UserWithType, SuperModelMixin) is None
+        assert resolve_generic_type(UserWithType[int], SuperModelMixin) is int
+
+    def test_resolves_each_requested_base_separately(self) -> None:
+        """Test that one class reports the type bound to each generic base it is asked about."""
+
+        assert resolve_generic_type(PlainLabeledUser, PlainUserWithType) is int
+        assert resolve_generic_type(PlainLabeledUser, PlainLabel) is str

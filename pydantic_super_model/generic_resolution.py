@@ -1,27 +1,33 @@
-from typing import Final, Literal
+from functools import cache
 
 from generics import get_filled_type
 
-from pydantic_super_model.sentinels import Missing
 
-GENERIC_TYPE_CACHE_ATTR: Final[str] = "_pydantic_super_model_cached_generic_type"
+def filled_generic_type(model: object, super_model_type: type[object]) -> type | None:
+    """Return the concrete type bound to the base's first type parameter, or None when unbound."""
+
+    try:
+        return get_filled_type(model, super_model_type, 0)
+    except TypeError:
+        return None
+
+
+@cache
+def resolve_class_generic_type(model_type: type[object], super_model_type: type[object]) -> type | None:
+    """Resolve a class's concrete generic type parameter once per class and requested base."""
+
+    return filled_generic_type(model_type, super_model_type)
 
 
 def resolve_generic_type(model: object, super_model_type: type[object]) -> type | None:
-    """Resolve and cache the model's concrete generic type parameter."""
+    """Resolve the concrete generic type parameter of a model class or instance."""
 
-    cached_type: type | None | Literal[Missing.ATTRIBUTE] = getattr(
-        model, GENERIC_TYPE_CACHE_ATTR, Missing.ATTRIBUTE
-    )
+    if isinstance(model, type):
+        return resolve_class_generic_type(model, super_model_type)
 
-    if cached_type is not Missing.ATTRIBUTE:
-        return cached_type
+    orig_class: object | None = getattr(model, "__orig_class__", None)
 
-    try:
-        resolved_type: type | None = get_filled_type(model, super_model_type, 0)
-    except TypeError:
-        resolved_type = None
+    if orig_class is None:
+        return resolve_class_generic_type(type(model), super_model_type)
 
-    setattr(model, GENERIC_TYPE_CACHE_ATTR, resolved_type)
-
-    return resolved_type
+    return filled_generic_type(orig_class, super_model_type)
