@@ -6,6 +6,7 @@ from pydantic_super_model import FieldNotImplemented, SuperModelPydanticMixin
 from tests.models.local_scope import (
     create_local_reference_model,
     create_marked_local_reference_model,
+    create_marked_private_local_reference_model,
     create_private_local_reference_model,
 )
 from tests.models.metadata import PrimaryKey
@@ -53,11 +54,20 @@ class TestSuperModelPydanticMixin:
 
         assert create_model()().model_fields_set == set()
 
-    def test_rejects_marked_local_reference(self) -> None:
-        """Test that a not-implemented field is still rejected when other hints name a local class."""
+    @pytest.mark.parametrize(
+        "create_model",
+        [
+            pytest.param(create_marked_local_reference_model, id="field"),
+            pytest.param(create_marked_private_local_reference_model, id="private-attribute"),
+        ],
+    )
+    def test_rejects_marked_local_reference(
+        self, create_model: Callable[[], type[SuperModelPydanticMixin]]
+    ) -> None:
+        """Test that a not-implemented declaration is rejected when hints name a function-local class."""
 
         with pytest.raises(NotImplementedError):
-            create_marked_local_reference_model()()
+            create_model()()
 
     def test_omits_unset_none(self) -> None:
         """Test that a default None the caller never supplied is not returned."""

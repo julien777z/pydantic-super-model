@@ -1,4 +1,5 @@
 import gc
+from collections.abc import Callable, Mapping
 from types import new_class
 from typing import Annotated, get_args, get_origin, get_type_hints
 from weakref import ref
@@ -12,7 +13,8 @@ from pydantic_super_model.lib.annotation_lookup import pydantic_field_declaratio
 from pydantic_super_model.lib.annotation_matching import match_bound_annotation
 from pydantic_super_model.models.annotated_field_info import AnnotatedFieldInfo
 from pydantic_super_model.models.bound_annotation import BoundAnnotation
-from tests.fixtures.model_kinds import ColumnModel, UserModel
+from tests.fixtures.model_kinds import MODEL_KINDS, ColumnModel, UserModel
+from tests.models.local_scope import create_local_primary_key_model, create_plain_local_primary_key_model
 from tests.models.metadata import (
     MAXIMUM_BOUND,
     MINIMUM_BOUND,
@@ -141,6 +143,40 @@ class TestAnnotationLookup:
             PlainClassVariableConfig.field_metadata("DEFAULT_COLUMN", ColumnOptions)
 
     @pytest.mark.parametrize(
+        "create_model",
+        [create_local_primary_key_model, create_plain_local_primary_key_model],
+        ids=MODEL_KINDS,
+    )
+    def test_resolves_function_local_reference(
+        self, create_model: Callable[[], type[SuperModelMixin]]
+    ) -> None:
+        """Test that lookups resolve hints naming a class local to the function defining the model."""
+
+        model = create_model()
+        user = model()
+        primary_key = create_annotated_field_info(0, PrimaryKey, PrimaryKeyAnnotation)
+
+        assert user.get_annotated_fields(PrimaryKey) == {"user_id": primary_key}
+        assert user.get_annotated_declarations(PrimaryKey) == {"user_id": primary_key}
+        assert user.get_annotated_field_value(PrimaryKey) == primary_key
+        assert collect_annotated_fields(model, PrimaryKey) == {
+            "user_id": primary_key.model_copy(update={"value": None})
+        }
+
+    def test_resolves_class_outside_defining_function(self, user_model: UserModel) -> None:
+        """Test that a class naming a function that is not running resolves its hints from its module."""
+
+        detached_user: type[SuperModelMixin] = new_class(
+            "DetachedUser",
+            (user_model,),
+            exec_body=lambda namespace: namespace.update({"__qualname__": "finished.<locals>.DetachedUser"}),
+        )
+
+        assert collect_annotated_fields(detached_user, PrimaryKey) == {
+            "user_id": create_annotated_field_info(None, PrimaryKey, PrimaryKeyAnnotation)
+        }
+
+    @pytest.mark.parametrize(
         ("model", "field_names"),
         [
             pytest.param(int, set[str](), id="built-in"),
@@ -160,19 +196,27 @@ class TestAnnotationLookup:
 
         resolved: list[type[object]] = []
 
-        def _counting_type_hints(model_type: type[object], include_extras: bool) -> dict[str, object]:
+        def _counting_type_hints(
+            holder: type[object], localns: Mapping[str, object], include_extras: bool
+        ) -> dict[str, object]:
             """Record each resolution before delegating to the standard library."""
 
-            resolved.append(model_type)
+            resolved.append(holder)
 
-            return get_type_hints(model_type, include_extras=include_extras)
+            return get_type_hints(holder, localns=localns, include_extras=include_extras)
 
         monkeypatch.setattr("pydantic_super_model.lib.annotation_lookup.get_type_hints", _counting_type_hints)
 
-        lookups = [model().get_annotated_fields(PrimaryKey) for _ in range(3)]
+        first_lookup = model().get_annotated_fields(PrimaryKey)
+        resolutions_for_first_lookup = len(resolved)
+        later_lookups = [model().get_annotated_fields(PrimaryKey) for _ in range(2)]
 
-        assert lookups == [{"user_id": create_annotated_field_info(0, PrimaryKey, PrimaryKeyAnnotation)}] * 3
-        assert resolved == [model]
+        assert [first_lookup, *later_lookups] == [
+            {"user_id": create_annotated_field_info(0, PrimaryKey, PrimaryKeyAnnotation)}
+        ] * 3
+
+        assert resolutions_for_first_lookup > 0
+        assert len(resolved) == resolutions_for_first_lookup
 
     @pytest.mark.parametrize("model", [MatchCountedUser, PlainMatchCountedUser], ids=["pydantic", "plain"])
     def test_matches_once_per_class(

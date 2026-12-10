@@ -2,6 +2,7 @@ from collections.abc import Collection
 
 from pydantic_super_model.annotations import FieldNotImplemented
 from pydantic_super_model.lib.annotation_lookup import (
+    capture_defining_scope,
     collect_annotated_declarations,
     collect_annotated_fields,
     field_declaration,
@@ -21,6 +22,11 @@ def assert_implemented_fields(field_names: Collection[str]) -> None:
 
 class SuperModelMixin:
     """Mixin for annotation introspection and generic type resolution."""
+
+    def __init_subclass__(cls, **kwargs: object) -> None:
+        super().__init_subclass__(**kwargs)
+
+        capture_defining_scope(cls)
 
     def validate_not_implemented_fields(self) -> None:
         """Reject declarations marked as intentionally not implemented."""

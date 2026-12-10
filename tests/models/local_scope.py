@@ -4,7 +4,8 @@ from typing import Annotated
 
 from pydantic import BaseModel, PrivateAttr
 
-from pydantic_super_model import FieldNotImplemented, SuperModelPydanticMixin
+from pydantic_super_model import FieldNotImplemented, SuperModelMixin, SuperModelPydanticMixin
+from tests.models.metadata import PrimaryKey
 
 
 def create_local_reference_model() -> type[SuperModelPydanticMixin]:
@@ -43,9 +44,53 @@ def create_private_local_reference_model() -> type[SuperModelPydanticMixin]:
         """Model visible only inside this function."""
 
     class _PrivateLocalReferenceModel(SuperModelPydanticMixin):
-        """Model referring to the function-local model, with a private attribute."""
+        """Model whose private attribute names the function-local model."""
 
         value: _LocalValue | None = None
-        _note: int = PrivateAttr(default=1)
+        _note: _LocalValue | None = PrivateAttr(default=None)
 
     return _PrivateLocalReferenceModel
+
+
+def create_marked_private_local_reference_model() -> type[SuperModelPydanticMixin]:
+    """Create a model whose not-implemented private attribute names a function-local class."""
+
+    class _LocalValue(BaseModel):
+        """Model visible only inside this function."""
+
+    class _MarkedPrivateLocalReferenceModel(SuperModelPydanticMixin):
+        """Model whose not-implemented private attribute names the function-local model."""
+
+        _legacy: Annotated[_LocalValue, FieldNotImplemented] = PrivateAttr(default_factory=_LocalValue)
+
+    return _MarkedPrivateLocalReferenceModel
+
+
+def create_local_primary_key_model() -> type[SuperModelPydanticMixin]:
+    """Create a model with a primary key beside a field naming a function-local class."""
+
+    class _LocalValue(BaseModel):
+        """Model visible only inside this function."""
+
+    class _LocalPrimaryKeyModel(SuperModelPydanticMixin):
+        """Model whose lookups resolve a hint naming the function-local model."""
+
+        user_id: PrimaryKey = 0
+        value: _LocalValue | None = None
+
+    return _LocalPrimaryKeyModel
+
+
+def create_plain_local_primary_key_model() -> type[SuperModelMixin]:
+    """Create a plain class with a primary key beside an attribute naming a function-local class."""
+
+    class _LocalValue:
+        """Class visible only inside this function."""
+
+    class _PlainLocalPrimaryKeyModel(SuperModelMixin):
+        """Plain class whose lookups resolve a hint naming the function-local class."""
+
+        user_id: PrimaryKey = 0
+        value: _LocalValue | None = None
+
+    return _PlainLocalPrimaryKeyModel

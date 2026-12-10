@@ -1,7 +1,10 @@
+import re
+import sys
+from collections import ChainMap
 from collections.abc import Mapping
-from inspect import get_annotations
+from inspect import currentframe, get_annotations
 from types import MappingProxyType
-from typing import ClassVar, TypeVar, get_origin, get_type_hints
+from typing import ClassVar, Final, TypeVar, get_origin, get_type_hints
 
 from pydantic import BaseModel
 
@@ -11,6 +14,13 @@ from pydantic_super_model.models.annotated_field_info import AnnotatedFieldInfo
 from pydantic_super_model.models.annotation_key import AnnotationKey
 from pydantic_super_model.models.bound_annotation import BoundAnnotation
 from pydantic_super_model.models.field_declaration import FieldDeclaration, PydanticFieldDeclaration
+
+if sys.version_info >= (3, 14):
+    from annotationlib import Format
+
+DEFINING_SCOPE_ATTRIBUTE: Final[str] = "__super_model_defining_scope__"
+LOCALS_QUALNAME_SEPARATOR: Final[str] = ".<locals>."
+IDENTIFIER_PATTERN: Final[re.Pattern[str]] = re.compile(r"[A-Za-z_]\w*")
 
 
 def find_annotation_match(
@@ -22,11 +32,83 @@ def find_annotation_match(
     return match_bound_annotation(BoundAnnotation(annotation=annotation_type, bindings={}), annotations)
 
 
+def annotation_sources(model_type: type[object]) -> list[str]:
+    """Return the source text of a class's own string annotations, without evaluating any of them."""
+
+    if sys.version_info >= (3, 14):
+        return list(get_annotations(model_type, format=Format.STRING).values())
+
+    own_annotations: dict[str, object] = model_type.__dict__.get("__annotations__", {})
+
+    return [annotation for annotation in own_annotations.values() if isinstance(annotation, str)]
+
+
+def capture_defining_scope(model_type: type[object]) -> None:
+    """Keep the names a function-local class's string annotations take from the function defining it."""
+
+    qualname = model_type.__qualname__
+
+    if LOCALS_QUALNAME_SEPARATOR not in qualname:
+        return
+
+    function_qualname = qualname.rsplit(LOCALS_QUALNAME_SEPARATOR, 1)[0]
+    frame = currentframe()
+
+    while frame is not None and (
+        frame.f_code.co_qualname != function_qualname
+        or frame.f_globals.get("__name__") != model_type.__module__
+    ):
+        frame = frame.f_back
+
+    if frame is None:
+        return
+
+    referenced_names = {
+        name
+        for annotation in annotation_sources(model_type)
+        for name in IDENTIFIER_PATTERN.findall(annotation)
+    }
+
+    scope = {name: value for name, value in frame.f_locals.items() if name in referenced_names}
+
+    type.__setattr__(model_type, DEFINING_SCOPE_ATTRIBUTE, MappingProxyType(scope))
+
+
+def resolved_annotations(model_type: type[object], names: frozenset[str] | None) -> dict[str, object]:
+    """Resolve each MRO class's named annotations, or all, from its defining function, module, then body."""
+
+    hints: dict[str, object] = {}
+
+    for owner in reversed(model_type.__mro__):
+        annotations = {
+            name: annotation
+            for name, annotation in get_annotations(owner).items()
+            if names is None or name in names
+        }
+
+        if not annotations:
+            continue
+
+        module_globals: dict[str, object] = getattr(sys.modules.get(owner.__module__), "__dict__", {})
+        defining_scope: Mapping[str, object] = owner.__dict__.get(DEFINING_SCOPE_ATTRIBUTE, {})
+        holder = type(owner.__name__, (), {"__annotations__": annotations, "__module__": owner.__module__})
+
+        hints.update(
+            get_type_hints(
+                holder,
+                localns=ChainMap(dict(defining_scope), module_globals, dict(vars(owner))),
+                include_extras=True,
+            )
+        )
+
+    return hints
+
+
 @cache_per_class
 def declared_type_hints(model_type: type[object]) -> Mapping[str, object]:
     """Return a class's resolved type hints with their Annotated metadata."""
 
-    return MappingProxyType(get_type_hints(model_type, include_extras=True))
+    return MappingProxyType(resolved_annotations(model_type, None))
 
 
 def model_argument_bindings(model_type: type[object]) -> Mapping[TypeVar, BoundAnnotation]:
@@ -75,24 +157,13 @@ def private_attribute_declarations(
     """Bind a model's private attributes, resolving only their own annotations."""
 
     bindings = model_argument_bindings(model_type)
-    declarations: dict[str, BoundAnnotation] = {}
 
-    for owner in reversed(model_type.__mro__):
-        annotations = {
-            name: annotation for name, annotation in get_annotations(owner).items() if name in private_names
+    return MappingProxyType(
+        {
+            name: BoundAnnotation(annotation=hint, bindings=bindings)
+            for name, hint in resolved_annotations(model_type, private_names).items()
         }
-
-        if not annotations:
-            continue
-
-        holder = type(owner.__name__, (), {"__annotations__": annotations, "__module__": owner.__module__})
-        hints = get_type_hints(holder, localns=dict(vars(owner)), include_extras=True)
-
-        declarations.update(
-            {name: BoundAnnotation(annotation=hint, bindings=bindings) for name, hint in hints.items()}
-        )
-
-    return MappingProxyType(declarations)
+    )
 
 
 @cache_per_class
