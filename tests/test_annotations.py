@@ -316,6 +316,7 @@ class TestAnnotatedFields:
         assert [first_lookup, *later_lookups] == [
             {"id": build_field_info(user_id, PrimaryKey, PrimaryKeyAnnotation)} for user_id in (1, 2, 3)
         ]
+
         assert len(matched) == matches_for_first_lookup
 
 
