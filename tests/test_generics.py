@@ -1,3 +1,7 @@
+import gc
+from types import new_class
+from weakref import ref
+
 from pydantic_super_model import SuperModelMixin
 from pydantic_super_model.generic_resolution import resolve_generic_type
 from tests.models.plain_user import PlainLabel, PlainLabeledUser, PlainUserWithType
@@ -43,3 +47,16 @@ class TestGenerics:
 
         assert resolve_generic_type(PlainLabeledUser, PlainUserWithType) is int
         assert resolve_generic_type(PlainLabeledUser, PlainLabel) is str
+
+    def test_does_not_keep_a_resolved_class_alive(self) -> None:
+        """Test that resolving a class created at run time leaves it free to be collected."""
+
+        runtime_user = new_class("RuntimeUser", (PlainUserWithType[int],))
+        runtime_user_ref = ref(runtime_user)
+
+        assert resolve_generic_type(runtime_user, SuperModelMixin) is int
+
+        del runtime_user
+        gc.collect()
+
+        assert runtime_user_ref() is None
