@@ -1,7 +1,7 @@
 import pytest
 
 from pydantic_super_model import SuperModelMixin, collect_annotated_fields, find_annotation_match
-from pydantic_super_model.annotation_lookup import declared_type_hints
+from pydantic_super_model.lib.annotation_lookup import declared_type_hints
 from tests.models.metadata import ColumnOptions
 from tests.models.native_aliases import (
     NativeAliasConfig,

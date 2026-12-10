@@ -273,7 +273,7 @@ class TestAnnotatedFields:
 
             return get_type_hints(model_type, include_extras=include_extras)
 
-        monkeypatch.setattr("pydantic_super_model.annotation_lookup.get_type_hints", _counting_type_hints)
+        monkeypatch.setattr("pydantic_super_model.lib.annotation_lookup.get_type_hints", _counting_type_hints)
 
         lookups = [model().get_annotated_fields(PrimaryKey) for _ in range(3)]
 

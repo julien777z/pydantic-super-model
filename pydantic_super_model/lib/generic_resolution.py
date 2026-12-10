@@ -2,7 +2,7 @@ from typing import Final, Literal
 
 from generics import get_filled_type
 
-from pydantic_super_model.sentinels import Missing
+from pydantic_super_model.lib.sentinels import Missing
 
 GENERIC_TYPE_CACHE_ATTR: Final[str] = "_pydantic_super_model_cached_generic_type"
 

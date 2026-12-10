@@ -3,7 +3,7 @@ from typing import Final
 import pytest
 
 from pydantic_super_model import SuperModelMixin
-from pydantic_super_model.annotation_lookup import collect_annotated_fields
+from pydantic_super_model.lib.annotation_lookup import collect_annotated_fields
 from tests.models.annotated_field_info import build_field_info
 from tests.models.metadata import ColumnOptions, PrimaryKey, PrimaryKeyAnnotation, SearchOptions
 from tests.models.plain_user import PlainClassVariableConfig, PlainColumnConfig, PlainUser

@@ -1,5 +1,5 @@
-from pydantic_super_model.annotation_lookup import collect_annotated_fields, find_annotation_match
 from pydantic_super_model.annotations import FieldNotImplemented
+from pydantic_super_model.lib.annotation_lookup import collect_annotated_fields, find_annotation_match
 from pydantic_super_model.mixin import SuperModelMixin
 from pydantic_super_model.models import AnnotatedFieldInfo
 from pydantic_super_model.pydantic_mixin import SuperModelPydanticMixin

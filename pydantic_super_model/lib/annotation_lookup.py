@@ -6,7 +6,8 @@ from typing import ClassVar, TypeVar, get_origin, get_type_hints
 
 from pydantic import BaseModel
 
-from pydantic_super_model.models import AnnotatedFieldInfo, BoundAnnotation, FieldDeclaration
+from pydantic_super_model.lib.bound_annotation import BoundAnnotation, FieldDeclaration
+from pydantic_super_model.models import AnnotatedFieldInfo
 
 
 def find_annotation_match(

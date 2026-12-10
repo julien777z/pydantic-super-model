@@ -1,12 +1,13 @@
-from pydantic_super_model.annotation_lookup import (
+from pydantic_super_model.annotations import FieldNotImplemented
+from pydantic_super_model.lib.annotation_lookup import (
     collect_annotated_declarations,
     collect_annotated_fields,
     field_declaration,
     field_declarations,
 )
-from pydantic_super_model.annotations import FieldNotImplemented
-from pydantic_super_model.generic_resolution import resolve_generic_type
-from pydantic_super_model.models import AnnotatedFieldInfo, MetadataT
+from pydantic_super_model.lib.bound_annotation import MetadataT
+from pydantic_super_model.lib.generic_resolution import resolve_generic_type
+from pydantic_super_model.models import AnnotatedFieldInfo
 
 
 class SuperModelMixin:
