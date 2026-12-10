@@ -1,11 +1,11 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
-from functools import cache, lru_cache
 from types import MappingProxyType
 from typing import ClassVar, TypeVar, get_origin, get_type_hints
 
 from pydantic import BaseModel
 
+from pydantic_super_model.class_cache import cache_per_class
 from pydantic_super_model.models import AnnotatedFieldInfo, BoundAnnotation, FieldDeclaration
 
 
@@ -18,7 +18,7 @@ def find_annotation_match(
     return BoundAnnotation(annotation=annotation_type, bindings={}).find_match(annotations)
 
 
-@cache
+@cache_per_class
 def declared_type_hints(model_type: type[object]) -> Mapping[str, object]:
     """Return a class's resolved type hints with their Annotated metadata."""
 
@@ -62,9 +62,9 @@ class AnnotationKey:
         return id(self.annotation)
 
 
-@lru_cache
-def bind_pydantic_annotation(key: AnnotationKey) -> BoundAnnotation:
-    """Bind a Pydantic field's annotation without retaining the field or its defaults."""
+@cache_per_class
+def bind_pydantic_annotation(_model_type: type[object], key: AnnotationKey) -> BoundAnnotation:
+    """Bind a Pydantic field's annotation once per class, without retaining the field or its defaults."""
     return BoundAnnotation(annotation=key.annotation, bindings={})
 
 
@@ -78,7 +78,7 @@ def field_declaration(model_type: type[object], field_name: str) -> FieldDeclara
 
         return FieldDeclaration(
             metadata=tuple(field.metadata),
-            bound_annotation=bind_pydantic_annotation(AnnotationKey(field.annotation)),
+            bound_annotation=bind_pydantic_annotation(model_type, AnnotationKey(field.annotation)),
         )
 
     annotation = bound_declarations(model_type).get(field_name)
@@ -102,7 +102,7 @@ def field_declarations(model_type: type[object]) -> dict[str, FieldDeclaration]:
     }
 
 
-@cache
+@cache_per_class
 def bound_declarations(model_type: type[object]) -> Mapping[str, BoundAnnotation]:
     """Bind each class declaration once for all subsequent instance lookups."""
     bindings = model_argument_bindings(model_type)

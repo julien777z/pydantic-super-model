@@ -1,4 +1,7 @@
+import gc
+from types import new_class
 from typing import Final
+from weakref import ref
 
 import pytest
 
@@ -76,6 +79,21 @@ class TestFieldMetadata:
         with pytest.raises(KeyError):
             model.field_metadata("missing", *metadata_types)
 
+    def test_does_not_keep_a_looked_up_class_alive(self, model: type[SuperModelMixin]) -> None:
+        """Test that looking up a class created at run time, even one whose hints name it, leaves it collectable."""
+
+        runtime_config: type[SuperModelMixin] = new_class("RuntimeColumnConfig", (model,))
+        runtime_config.__annotations__ = {"parent": runtime_config | None}
+        runtime_config_ref = ref(runtime_config)
+
+        assert [item.name for item in runtime_config.field_metadata("bare", ColumnOptions)] == ["bare"]
+        assert set(collect_annotated_fields(runtime_config, ColumnOptions)) == {"bare", "optional", "nested"}
+
+        del runtime_config
+        gc.collect()
+
+        assert runtime_config_ref() is None
+
 
 @pytest.mark.parametrize("model", COLUMN_CONFIGS)
 class TestFirstFieldMetadata:
@@ -144,6 +162,11 @@ class TestClassLevelAnnotatedFields:
         assert collect_annotated_fields(PlainUser, PrimaryKey) == {
             "id": build_field_info(None, PrimaryKey, PrimaryKeyAnnotation)
         }
+
+    def test_collects_from_a_built_in_type_that_rejects_new_attributes(self) -> None:
+        """Test that a built-in type, which cannot hold a cache, is still looked up."""
+
+        assert not collect_annotated_fields(int, PrimaryKey)
 
     def test_collects_the_same_fields_as_an_instance(self) -> None:
         """Test that a class yields the same fields as one of its instances."""

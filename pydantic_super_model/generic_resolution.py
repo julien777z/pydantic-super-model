@@ -1,9 +1,6 @@
-from weakref import WeakKeyDictionary
-
 from generics import get_filled_type
 
-# Weakly keyed so a cached class, including one created at run time, is still freed when unused.
-RESOLVED_CLASS_TYPES: WeakKeyDictionary[type[object], dict[type[object], type | None]] = WeakKeyDictionary()
+from pydantic_super_model.class_cache import cache_per_class
 
 
 def filled_generic_type(model: object, super_model_type: type[object]) -> type | None:
@@ -15,15 +12,11 @@ def filled_generic_type(model: object, super_model_type: type[object]) -> type |
         return None
 
 
+@cache_per_class
 def resolve_class_generic_type(model_type: type[object], super_model_type: type[object]) -> type | None:
     """Resolve a class's concrete generic type parameter once per class and requested base."""
 
-    resolved_types = RESOLVED_CLASS_TYPES.setdefault(model_type, {})
-
-    if super_model_type not in resolved_types:
-        resolved_types[super_model_type] = filled_generic_type(model_type, super_model_type)
-
-    return resolved_types[super_model_type]
+    return filled_generic_type(model_type, super_model_type)
 
 
 def resolve_generic_type(model: object, super_model_type: type[object]) -> type | None:
