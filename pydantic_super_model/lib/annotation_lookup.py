@@ -32,15 +32,16 @@ def find_annotation_match(
     return match_bound_annotation(BoundAnnotation(annotation=annotation_type, bindings={}), annotations)
 
 
-def annotation_sources(model_type: type[object]) -> list[str]:
-    """Return the source text of a class's own string annotations, without evaluating any of them."""
+def string_annotations(model_type: type[object]) -> list[str]:
+    """Return a class's own annotations written as strings, without failing on names not yet defined."""
+
+    own_annotations: Mapping[str, object] | None = model_type.__dict__.get("__annotations__")
 
     if sys.version_info >= (3, 14):
-        return list(get_annotations(model_type, format=Format.STRING).values())
+        if own_annotations is None:
+            own_annotations = get_annotations(model_type, format=Format.FORWARDREF)
 
-    own_annotations: dict[str, object] = model_type.__dict__.get("__annotations__", {})
-
-    return [annotation for annotation in own_annotations.values() if isinstance(annotation, str)]
+    return [annotation for annotation in (own_annotations or {}).values() if isinstance(annotation, str)]
 
 
 def capture_defining_scope(model_type: type[object]) -> None:
@@ -65,7 +66,7 @@ def capture_defining_scope(model_type: type[object]) -> None:
 
     referenced_names = {
         name
-        for annotation in annotation_sources(model_type)
+        for annotation in string_annotations(model_type)
         for name in IDENTIFIER_PATTERN.findall(annotation)
     }
 
