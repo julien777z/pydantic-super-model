@@ -9,7 +9,7 @@ from pydantic_super_model import SuperModelMixin
 from pydantic_super_model.annotation_lookup import collect_annotated_fields
 from tests.models.annotated_field_info import build_field_info
 from tests.models.metadata import ColumnOptions, PrimaryKey, PrimaryKeyAnnotation, SearchOptions
-from tests.models.plain_user import PlainClassVariableConfig, PlainColumnConfig, PlainUser
+from tests.models.plain_user import FrozenPlainUser, PlainClassVariableConfig, PlainColumnConfig, PlainUser
 from tests.models.user import ColumnConfig, InheritedColumnChild, UnionColumnConfig, User
 
 COLUMN_CONFIGS: Final = [
@@ -163,10 +163,21 @@ class TestClassLevelAnnotatedFields:
             "id": build_field_info(None, PrimaryKey, PrimaryKeyAnnotation)
         }
 
-    def test_collects_from_a_built_in_type_that_rejects_new_attributes(self) -> None:
-        """Test that a built-in type, which cannot hold a cache, is still looked up."""
+    @pytest.mark.parametrize(
+        ("model", "field_names"),
+        [
+            pytest.param(int, set[str](), id="built-in"),
+            pytest.param(FrozenPlainUser, {"id"}, id="frozen-metaclass"),
+        ],
+    )
+    def test_collects_from_a_class_that_rejects_new_attributes(
+        self,
+        model: type[object],
+        field_names: set[str],
+    ) -> None:
+        """Test that a class which cannot hold a cache is still looked up."""
 
-        assert not collect_annotated_fields(int, PrimaryKey)
+        assert set(collect_annotated_fields(model, PrimaryKey)) == field_names
 
     def test_collects_the_same_fields_as_an_instance(self) -> None:
         """Test that a class yields the same fields as one of its instances."""

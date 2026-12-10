@@ -1,4 +1,6 @@
 import gc
+import typing
+from collections.abc import Callable
 from types import new_class
 from weakref import ref
 
@@ -49,14 +51,23 @@ class TestGenerics:
         assert resolve_generic_type(PlainLabeledUser, PlainLabel) is str
 
     def test_does_not_keep_a_resolved_class_alive(self) -> None:
-        """Test that resolving a class created at run time leaves it free to be collected."""
+        """Test that resolving a class created at run time, even one its type argument refers back to, leaves it free."""
 
-        runtime_user = new_class("RuntimeUser", (PlainUserWithType[int],))
+        runtime_label = new_class("RuntimeLabel")
+        runtime_user = new_class("RuntimeUser", (PlainLabel[runtime_label],))
+        runtime_label.owner = runtime_user
         runtime_user_ref = ref(runtime_user)
 
-        assert resolve_generic_type(runtime_user, SuperModelMixin) is int
+        assert resolve_generic_type(runtime_user, PlainLabel) is runtime_label
 
-        del runtime_user
+        del runtime_label, runtime_user
+
+        # typing caches parametrized aliases such as PlainLabel[RuntimeLabel]; its stubs omit the clear hooks.
+        typing_cache_clears: list[Callable[[], None]] = getattr(typing, "_cleanups")
+
+        for clear_typing_cache in typing_cache_clears:
+            clear_typing_cache()
+
         gc.collect()
 
         assert runtime_user_ref() is None
