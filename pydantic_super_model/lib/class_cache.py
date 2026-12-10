@@ -1,4 +1,6 @@
+from collections import OrderedDict
 from collections.abc import Callable, Hashable
+from contextlib import suppress
 from functools import wraps
 from typing import Final, TypeVar, TypeVarTuple, Unpack, cast
 
@@ -16,7 +18,7 @@ def cache_per_class(
 
     @wraps(function)
     def cached(owner: type[object], *args: Unpack[Arguments]) -> ResultT:
-        class_cache: dict[Callable[..., object], dict[Hashable, object]] | None = owner.__dict__.get(
+        class_cache: dict[Callable[..., object], OrderedDict[Hashable, object]] | None = owner.__dict__.get(
             CLASS_CACHE_ATTRIBUTE
         )
 
@@ -28,7 +30,10 @@ def cache_per_class(
             except (TypeError, AttributeError):
                 return function(owner, *args)
 
-        results = class_cache.setdefault(function, {})
+        results = class_cache.get(function)
+
+        if results is None:
+            results = class_cache.setdefault(function, OrderedDict())
 
         try:
             return cast(ResultT, results[args])
@@ -38,7 +43,8 @@ def cache_per_class(
         result = function(owner, *args)
 
         if len(results) >= CLASS_CACHE_SIZE:
-            results.pop(next(iter(results), None), None)
+            with suppress(KeyError):
+                results.popitem(last=False)
 
         results[args] = result
 
