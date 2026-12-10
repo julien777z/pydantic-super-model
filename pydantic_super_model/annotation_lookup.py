@@ -2,11 +2,13 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cache, lru_cache
 from types import MappingProxyType
-from typing import ClassVar, TypeVar, get_origin, get_type_hints
+from typing import ClassVar, Final, TypeVar, get_origin, get_type_hints
 
 from pydantic import BaseModel
 
 from pydantic_super_model.models import AnnotatedFieldInfo, BoundAnnotation, FieldDeclaration
+
+MATCHED_DECLARATIONS_CACHE_SIZE: Final[int] = 4096
 
 
 def find_annotation_match(
@@ -115,6 +117,23 @@ def bound_declarations(model_type: type[object]) -> Mapping[str, BoundAnnotation
     )
 
 
+@lru_cache(maxsize=MATCHED_DECLARATIONS_CACHE_SIZE)
+def matched_declarations(
+    model_type: type[object], annotation_keys: tuple[AnnotationKey, ...]
+) -> Mapping[str, AnnotatedFieldInfo]:
+    """Match a class's declarations against requested annotations once for all its instances."""
+
+    annotations = tuple(key.annotation for key in annotation_keys)
+
+    return MappingProxyType(
+        {
+            field_name: annotation_match
+            for field_name, declaration in bound_declarations(model_type).items()
+            if (annotation_match := declaration.find_match(annotations)) is not None
+        }
+    )
+
+
 def collect_annotated_declarations(
     model: object,
     *annotations: object,
@@ -126,18 +145,12 @@ def collect_annotated_declarations(
 
     is_class = isinstance(model, type)
     model_type = model if is_class else type(model)
-    result: dict[str, AnnotatedFieldInfo] = {}
+    matches = matched_declarations(model_type, tuple(AnnotationKey(annotation) for annotation in annotations))
 
-    for field_name, declaration in bound_declarations(model_type).items():
-        annotation_match = declaration.find_match(annotations)
-
-        if annotation_match is None:
-            continue
-
-        value = None if is_class else getattr(model, field_name, None)
-        result[field_name] = annotation_match._replace(value=value)
-
-    return result
+    return {
+        field_name: annotation_match._replace(value=None if is_class else getattr(model, field_name, None))
+        for field_name, annotation_match in matches.items()
+    }
 
 
 def collect_annotated_fields(model: object, *annotations: object) -> dict[str, AnnotatedFieldInfo]:

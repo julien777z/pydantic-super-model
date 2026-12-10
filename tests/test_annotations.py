@@ -4,6 +4,7 @@ import pytest
 from pydantic import PrivateAttr
 
 from pydantic_super_model import SuperModelMixin, SuperModelPydanticMixin
+from pydantic_super_model.models import AnnotatedFieldInfo, BoundAnnotation
 from tests.models.annotated_field_info import build_field_info
 from tests.models.metadata import (
     OtherAnnotatedField,
@@ -13,9 +14,10 @@ from tests.models.metadata import (
     ThemeColorField,
     ThemeColorOptions,
 )
-from tests.models.plain_user import PlainCountedUser
+from tests.models.plain_user import PlainCountedUser, PlainMatchCountedUser
 from tests.models.user import (
     CountedUser,
+    MatchCountedUser,
     ThemeConfig,
     User,
     UserNoAnnotations,
@@ -279,6 +281,42 @@ class TestAnnotatedFields:
 
         assert lookups == [{"id": build_field_info(0, PrimaryKey, PrimaryKeyAnnotation)}] * 3
         assert resolved == [model]
+
+    @pytest.mark.parametrize("model", [MatchCountedUser, PlainMatchCountedUser], ids=["pydantic", "plain"])
+    def test_annotations_matched_once_per_class(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        model: type[MatchCountedUser] | type[PlainMatchCountedUser],
+    ) -> None:
+        """Test that lookups on many instances of one class match its declarations only once."""
+
+        matched: list[BoundAnnotation] = []
+        find_match = BoundAnnotation.find_match
+
+        def _counting_find_match(
+            bound_annotation: BoundAnnotation, annotations: tuple[object, ...]
+        ) -> AnnotatedFieldInfo | None:
+            """Record each match before delegating to the real one."""
+
+            matched.append(bound_annotation)
+
+            return find_match(bound_annotation, annotations)
+
+        monkeypatch.setattr(BoundAnnotation, "find_match", _counting_find_match)
+
+        users = [model() for _ in range(3)]
+
+        for user_id, user in enumerate(users, start=1):
+            user.id = user_id
+
+        first_lookup = users[0].get_annotated_fields(PrimaryKey)
+        matches_for_first_lookup = len(matched)
+        later_lookups = [user.get_annotated_fields(PrimaryKey) for user in users[1:]]
+
+        assert [first_lookup, *later_lookups] == [
+            {"id": build_field_info(user_id, PrimaryKey, PrimaryKeyAnnotation)} for user_id in (1, 2, 3)
+        ]
+        assert len(matched) == matches_for_first_lookup
 
 
 class TestAnnotatedFieldValue:
