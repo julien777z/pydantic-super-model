@@ -7,7 +7,7 @@ Generic type introspection and `Annotated` field lookup for any Python class, wi
 ## Features
 
 - Look up fields by their full `Annotated` alias or by a metadata type, matching metadata instances with `isinstance`.
-- Resolve metadata from the class, with no instance, wherever it lives: hoisted onto the field, nested inside a union member, or inside a nested `Annotated`.
+- Resolve metadata from the class, with no instance, wherever it lives: hoisted onto the field, set through Pydantic's `Field(...)`, nested inside a union member, or inside a nested `Annotated`.
 - See through named type aliases, including generic ones: `type` statements on Python 3.12+ and `typing_extensions.TypeAliasType`.
 - Read the concrete generic type parameter an instance or class was built with.
 - Reject fields marked as intentionally not implemented, checked automatically on Pydantic models.
@@ -139,7 +139,7 @@ OptionalUser(id=None).get_annotated_fields(PrimaryKey)   # {"id": ...}, explicit
 
 ## Class-Level Metadata
 
-Three classmethods answer "which fields of this class carry metadata X" with no instance in hand. Metadata is found both where Pydantic hoists it onto the field, for a bare `Annotated[...]`, and where it stays nested inside a union member or a nested `Annotated`:
+Three classmethods answer "which fields of this class carry metadata X" with no instance in hand. Metadata is found both where Pydantic hoists it onto the field, for a bare `Annotated[...]` or a constraint such as `Field(gt=0)`, and where it stays nested inside a union member or a nested `Annotated`:
 
 ```python
 class ColumnOptions:
@@ -188,6 +188,14 @@ from pydantic_super_model import collect_annotated_fields
 collect_annotated_fields(Record, ColumnOptions)["identifier"].value   # None
 ```
 
+`find_annotation_match` looks inside a single type hint and returns its first match, or `None`:
+
+```python
+from pydantic_super_model import find_annotation_match
+
+find_annotation_match(PrimaryKey, (PrimaryKeyAnnotation,)).matched_metadata   # (PrimaryKeyAnnotation,)
+```
+
 ## Generic Type Resolution
 
 `get_type` returns the concrete generic parameter the instance was built with, or `None`:
@@ -209,7 +217,7 @@ Box[int](value=1).get_type()   # <class 'int'>
 Box(value=1).get_type()        # None, no parameter supplied
 ```
 
-`resolve_generic_type` does the same for any object, class or instance, against the generic base you name:
+`resolve_generic_type` does the same for a class, a parametrized alias or an instance, against the generic base you name:
 
 ```python
 from pydantic_super_model import resolve_generic_type
