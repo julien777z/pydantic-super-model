@@ -9,6 +9,7 @@ from pydantic_super_model import (
     SuperModelPydanticMixin,
     collect_annotated_fields,
     find_annotation_match,
+    resolve_generic_type,
 )
 
 
@@ -26,6 +27,7 @@ class TestPublicApi:
         assert package.FieldNotImplemented is FieldNotImplemented
         assert package.collect_annotated_fields is collect_annotated_fields
         assert package.find_annotation_match is find_annotation_match
+        assert package.resolve_generic_type is resolve_generic_type
         assert package.__all__ == [
             "AnnotatedFieldInfo",
             "FieldNotImplemented",
@@ -33,6 +35,7 @@ class TestPublicApi:
             "SuperModelMixin",
             "collect_annotated_fields",
             "find_annotation_match",
+            "resolve_generic_type",
         ]
 
     def test_legacy_model_module_is_no_longer_importable(self) -> None:

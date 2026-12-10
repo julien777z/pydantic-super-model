@@ -9,7 +9,7 @@ Generic type introspection and `Annotated` field lookup for any Python class, wi
 - Look up fields by their full `Annotated` alias or by a metadata type, matching metadata instances with `isinstance`.
 - Resolve metadata from the class, with no instance, wherever it lives: hoisted onto the field, nested inside a union member, or inside a nested `Annotated`.
 - See through named type aliases, including generic ones: `type` statements on Python 3.12+ and `typing_extensions.TypeAliasType`.
-- Read the concrete generic type parameter an instance was built with.
+- Read the concrete generic type parameter an instance or class was built with.
 - Reject fields marked as intentionally not implemented, checked automatically on Pydantic models.
 - Works with any Python class; the Pydantic mixin adds that validation and unset-`None` filtering.
 - Typed throughout, with a PEP 561 `py.typed` marker.
@@ -207,6 +207,20 @@ class Box(SuperModelMixin, Generic[GenericType]):
 
 Box[int](value=1).get_type()   # <class 'int'>
 Box(value=1).get_type()        # None, no parameter supplied
+```
+
+`resolve_generic_type` does the same for any object, class or instance, against the generic base you name:
+
+```python
+from pydantic_super_model import resolve_generic_type
+
+
+class IntBox(Box[int]):
+    pass
+
+
+resolve_generic_type(IntBox, Box)     # <class 'int'>
+resolve_generic_type(Box[str], Box)   # <class 'str'>
 ```
 
 ## Not-Implemented Fields
