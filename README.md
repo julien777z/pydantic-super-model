@@ -196,6 +196,36 @@ from pydantic_super_model import find_annotation_match
 find_annotation_match(PrimaryKey, (PrimaryKeyAnnotation,)).matched_metadata   # (PrimaryKeyAnnotation,)
 ```
 
+## Classes Defined in Functions
+
+Under `from __future__ import annotations`, a class defined inside a function may name classes local to that function, or to the functions enclosing it, and every lookup resolves them:
+
+```python
+from __future__ import annotations
+
+from typing import Annotated
+
+from pydantic import BaseModel
+
+from pydantic_super_model import SuperModelPydanticMixin
+
+
+def create_order_model():
+    class LineItem(BaseModel):
+        sku: str
+
+    class Order(SuperModelPydanticMixin):
+        id: Annotated[int, PrimaryKeyAnnotation]
+        items: list[LineItem] = []
+
+    return Order
+
+
+sorted(create_order_model()(id=1).get_annotated_fields(PrimaryKeyAnnotation))   # ["id"]
+```
+
+The names are read when the class is created, so a string annotation may only name local classes the function has already defined. For a Pydantic model naming one defined later, call `model_rebuild()` once it exists, as Pydantic requires; that reads the names again. Python 3.14's deferred annotations, written without the `__future__` import, may name later local classes freely.
+
 ## Generic Type Resolution
 
 `get_type` returns the concrete generic parameter the instance was built with, or `None`:
