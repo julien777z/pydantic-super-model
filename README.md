@@ -198,7 +198,7 @@ find_annotation_match(PrimaryKey, (PrimaryKeyAnnotation,)).matched_metadata   # 
 
 ## Classes Defined in Functions
 
-Under `from __future__ import annotations`, a class defined inside a function may name classes local to that function, or to the functions enclosing it, and every lookup resolves them, on plain classes and Pydantic models alike:
+Under `from __future__ import annotations`, a class inheriting `SuperModelMixin` or `SuperModelPydanticMixin` that is defined inside a function may name classes local to that function, or to the functions enclosing it, and every lookup resolves them:
 
 ```python
 from __future__ import annotations
@@ -227,6 +227,8 @@ sorted(create_order_model()(id=1).get_annotated_fields(PrimaryKeyAnnotation))   
 The names are read when the class is created, so a string annotation may only name local classes its functions have already defined. For a Pydantic model naming one defined later, call `model_rebuild()` once it exists, as Pydantic requires; that reads the names again. Python 3.14's deferred annotations, written without the `__future__` import, may name later local classes freely.
 
 An enclosing function that has already returned when the class is created leaves behind only the names its nested functions use in code, which Python keeps for them. A name that appears only inside a string annotation is gone with that function, so it cannot be resolved.
+
+The mixins read these names as the class is created. A function-local class without either mixin, passed to `collect_annotated_fields`, resolves only names from its module and its own body, so naming a local class raises `NameError`.
 
 ## Generic Type Resolution
 
