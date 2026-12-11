@@ -45,23 +45,14 @@ def string_annotations(model_type: type[object]) -> list[str]:
 
 
 def capture_defining_scope(model_type: type[object]) -> None:
-    """Keep the names a function-local class's string annotations take from the function defining it."""
+    """Keep the names a function-local class's string annotations take from the functions enclosing it."""
 
-    qualname = model_type.__qualname__
+    *function_names, _ = model_type.__qualname__.split(LOCALS_QUALNAME_SEPARATOR)
+    pending_functions = {
+        LOCALS_QUALNAME_SEPARATOR.join(function_names[:depth]) for depth in range(1, len(function_names) + 1)
+    }
 
-    if LOCALS_QUALNAME_SEPARATOR not in qualname:
-        return
-
-    function_qualname = qualname.rsplit(LOCALS_QUALNAME_SEPARATOR, 1)[0]
-    frame = currentframe()
-
-    while frame is not None and (
-        frame.f_code.co_qualname != function_qualname
-        or frame.f_globals.get("__name__") != model_type.__module__
-    ):
-        frame = frame.f_back
-
-    if frame is None:
+    if not pending_functions:
         return
 
     referenced_names = {
@@ -70,13 +61,34 @@ def capture_defining_scope(model_type: type[object]) -> None:
         for name in IDENTIFIER_PATTERN.findall(annotation)
     }
 
-    scope = {name: value for name, value in frame.f_locals.items() if name in referenced_names}
+    scope: dict[str, object] = {}
+    frame = currentframe()
+    found_function = False
 
-    type.__setattr__(model_type, DEFINING_SCOPE_ATTRIBUTE, MappingProxyType(scope))
+    while frame is not None and pending_functions:
+        function_qualname = frame.f_code.co_qualname
+
+        if (
+            function_qualname in pending_functions
+            and frame.f_globals.get("__name__") == model_type.__module__
+        ):
+            pending_functions.discard(function_qualname)
+
+            found_function = True
+            scope |= {
+                name: value
+                for name, value in frame.f_locals.items()
+                if name in referenced_names and name not in scope
+            }
+
+        frame = frame.f_back
+
+    if found_function:
+        type.__setattr__(model_type, DEFINING_SCOPE_ATTRIBUTE, MappingProxyType(scope))
 
 
 def resolved_annotations(model_type: type[object], names: frozenset[str] | None) -> dict[str, object]:
-    """Resolve each MRO class's named annotations, or all, from its defining function, module, then body."""
+    """Resolve each MRO class's named annotations, or all: itself, its functions' names, module, then body."""
 
     hints: dict[str, object] = {}
 
@@ -92,12 +104,22 @@ def resolved_annotations(model_type: type[object], names: frozenset[str] | None)
 
         module_globals: dict[str, object] = getattr(sys.modules.get(owner.__module__), "__dict__", {})
         defining_scope: Mapping[str, object] = owner.__dict__.get(DEFINING_SCOPE_ATTRIBUTE, {})
-        holder = type(owner.__name__, (), {"__annotations__": annotations, "__module__": owner.__module__})
+        holder = type(
+            owner.__name__,
+            (),
+            {
+                "__annotations__": annotations,
+                "__module__": owner.__module__,
+                "__type_params__": getattr(owner, "__type_params__", ()),
+            },
+        )
 
         hints.update(
             get_type_hints(
                 holder,
-                localns=ChainMap(dict(defining_scope), module_globals, dict(vars(owner))),
+                localns=ChainMap(
+                    {owner.__name__: owner}, dict(defining_scope), module_globals, dict(vars(owner))
+                ),
                 include_extras=True,
             )
         )

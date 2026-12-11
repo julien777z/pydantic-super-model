@@ -1,9 +1,14 @@
+from collections.abc import Mapping
 from typing import Self
 
 from pydantic import BaseModel, model_validator
 
 from pydantic_super_model.annotations import FieldNotImplemented
-from pydantic_super_model.lib.annotation_lookup import field_declarations, private_attribute_declarations
+from pydantic_super_model.lib.annotation_lookup import (
+    capture_defining_scope,
+    field_declarations,
+    private_attribute_declarations,
+)
 from pydantic_super_model.lib.annotation_matching import carries_annotation, match_bound_annotation
 from pydantic_super_model.mixin import SuperModelMixin, assert_implemented_fields
 from pydantic_super_model.models.annotated_field_info import AnnotatedFieldInfo
@@ -24,6 +29,26 @@ def omit_unset_none_values(
 
 class SuperModelPydanticMixin(SuperModelMixin, BaseModel):
     """SuperModelMixin with Pydantic auto-validation and unset-None filtering."""
+
+    @classmethod
+    def model_rebuild(
+        cls,
+        *,
+        force: bool = False,
+        raise_errors: bool = True,
+        _parent_namespace_depth: int = 2,
+        _types_namespace: Mapping[str, object] | None = None,
+    ) -> bool | None:
+        """Rebuild the model after re-reading the names its annotations take from its enclosing functions."""
+
+        capture_defining_scope(cls)
+
+        return super().model_rebuild(
+            force=force,
+            raise_errors=raise_errors,
+            _parent_namespace_depth=_parent_namespace_depth + 1,
+            _types_namespace=_types_namespace,
+        )
 
     @model_validator(mode="after")
     def run_not_implemented_fields_validator(self) -> Self:

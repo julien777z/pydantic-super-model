@@ -8,6 +8,7 @@ from tests.models.local_scope import (
     create_marked_local_reference_model,
     create_marked_private_local_reference_model,
     create_private_local_reference_model,
+    create_rebuilt_later_reference_model,
 )
 from tests.models.metadata import PrimaryKey
 from tests.models.user import (
@@ -68,6 +69,11 @@ class TestSuperModelPydanticMixin:
 
         with pytest.raises(NotImplementedError):
             create_model()()
+
+    def test_rebuild_resolves_later_local_reference(self) -> None:
+        """Test that a model rebuilt after a later function-local class exists constructs and is looked up."""
+
+        assert set(create_rebuilt_later_reference_model()().get_annotated_fields(PrimaryKey)) == {"user_id"}
 
     def test_omits_unset_none(self) -> None:
         """Test that a default None the caller never supplied is not returned."""

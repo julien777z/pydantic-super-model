@@ -94,3 +94,77 @@ def create_plain_local_primary_key_model() -> type[SuperModelMixin]:
         value: _LocalValue | None = None
 
     return _PlainLocalPrimaryKeyModel
+
+
+def create_repeated_local_tree_models() -> list[type[SuperModelPydanticMixin]]:
+    """Create a self-referencing model twice in one function, each definition naming itself."""
+
+    models: list[type[SuperModelPydanticMixin]] = []
+
+    for _ in range(2):
+
+        class _LocalTreeNode(SuperModelPydanticMixin):
+            """Model whose children are instances of itself."""
+
+            user_id: PrimaryKey = 0
+            children: list["_LocalTreeNode"] = []
+
+        models.append(_LocalTreeNode)
+
+    return models
+
+
+def create_repeated_plain_local_tree_models() -> list[type[SuperModelMixin]]:
+    """Create a self-referencing plain class twice in one function, each definition naming itself."""
+
+    models: list[type[SuperModelMixin]] = []
+
+    for _ in range(2):
+
+        class _PlainLocalTreeNode(SuperModelMixin):
+            """Plain class whose children are instances of itself."""
+
+            user_id: PrimaryKey = 0
+            children: list["_PlainLocalTreeNode"] = []
+
+        models.append(_PlainLocalTreeNode)
+
+    return models
+
+
+def create_nested_local_reference_model() -> type[SuperModelMixin]:
+    """Create a plain class in a nested function, naming a class local to the outer function."""
+
+    class _OuterValue:
+        """Class visible only inside the outer function."""
+
+    def create_inner_model() -> type[SuperModelMixin]:
+        """Create the class inside the nested function."""
+
+        class _NestedReferenceModel(SuperModelMixin):
+            """Plain class naming a class the enclosing function defines."""
+
+            user_id: PrimaryKey = 0
+            value: _OuterValue | None = None
+
+        return _NestedReferenceModel
+
+    return create_inner_model()
+
+
+def create_rebuilt_later_reference_model() -> type[SuperModelPydanticMixin]:
+    """Create a model naming a later function-local class, rebuilt once that class exists."""
+
+    class _EarlyReferenceModel(SuperModelPydanticMixin):
+        """Model whose field and private attribute name a class the function defines later."""
+
+        user_id: PrimaryKey = 0
+        value: _LaterValue | None = None
+        _note: _LaterValue | None = PrivateAttr(default=None)
+
+    class _LaterValue(BaseModel):
+        """Model the function defines after the model naming it."""
+
+    _EarlyReferenceModel.model_rebuild()
+
+    return _EarlyReferenceModel

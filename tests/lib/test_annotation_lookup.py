@@ -9,12 +9,18 @@ from annotated_types import Gt, Lt
 from pydantic.fields import FieldInfo
 
 from pydantic_super_model import SuperModelMixin, collect_annotated_fields
-from pydantic_super_model.lib.annotation_lookup import pydantic_field_declarations
+from pydantic_super_model.lib.annotation_lookup import declared_type_hints, pydantic_field_declarations
 from pydantic_super_model.lib.annotation_matching import match_bound_annotation
 from pydantic_super_model.models.annotated_field_info import AnnotatedFieldInfo
 from pydantic_super_model.models.bound_annotation import BoundAnnotation
 from tests.fixtures.model_kinds import MODEL_KINDS, ColumnModel, UserModel
-from tests.models.local_scope import create_local_primary_key_model, create_plain_local_primary_key_model
+from tests.models.local_scope import (
+    create_local_primary_key_model,
+    create_nested_local_reference_model,
+    create_plain_local_primary_key_model,
+    create_repeated_local_tree_models,
+    create_repeated_plain_local_tree_models,
+)
 from tests.models.metadata import (
     MAXIMUM_BOUND,
     MINIMUM_BOUND,
@@ -161,6 +167,27 @@ class TestAnnotationLookup:
         assert user.get_annotated_field_value(PrimaryKey) == primary_key
         assert collect_annotated_fields(model, PrimaryKey) == {
             "user_id": primary_key.model_copy(update={"value": None})
+        }
+
+    @pytest.mark.parametrize(
+        "create_models",
+        [create_repeated_local_tree_models, create_repeated_plain_local_tree_models],
+        ids=MODEL_KINDS,
+    )
+    def test_resolves_local_self_reference(
+        self, create_models: Callable[[], list[type[SuperModelMixin]]]
+    ) -> None:
+        """Test that each definition of a function-local class naming itself resolves to that definition."""
+
+        for model in create_models():
+            assert declared_type_hints(model)["children"] == list[model]
+            assert set(model().get_annotated_fields(PrimaryKey)) == {"user_id"}
+
+    def test_resolves_enclosing_function_reference(self) -> None:
+        """Test that a class in a nested function resolves a class local to the enclosing function."""
+
+        assert create_nested_local_reference_model()().get_annotated_fields(PrimaryKey) == {
+            "user_id": create_annotated_field_info(0, PrimaryKey, PrimaryKeyAnnotation)
         }
 
     def test_resolves_class_outside_defining_function(self, user_model: UserModel) -> None:
