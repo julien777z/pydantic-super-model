@@ -15,6 +15,9 @@ from pydantic_super_model.models.annotated_field_info import AnnotatedFieldInfo
 from pydantic_super_model.models.bound_annotation import BoundAnnotation
 from tests.fixtures.model_kinds import MODEL_KINDS, ColumnModel, UserModel
 from tests.models.local_scope import (
+    collect_bare_local_primary_key_fields,
+    collect_bare_local_primary_key_fields_after_return,
+    collect_plain_local_primary_key_fields,
     create_local_primary_key_model,
     create_model_after_enclosing_function_returned,
     create_nested_local_reference_model,
@@ -169,6 +172,23 @@ class TestAnnotationLookup:
         assert user.get_annotated_field_value(PrimaryKey) == primary_key
         assert collect_annotated_fields(model, PrimaryKey) == {
             "user_id": primary_key.model_copy(update={"value": None})
+        }
+
+    @pytest.mark.parametrize(
+        "collect_fields",
+        [
+            pytest.param(collect_bare_local_primary_key_fields, id="pydantic"),
+            pytest.param(collect_bare_local_primary_key_fields_after_return, id="pydantic-after-return"),
+            pytest.param(collect_plain_local_primary_key_fields, id="plain"),
+        ],
+    )
+    def test_resolves_function_local_reference_without_mixin(
+        self, collect_fields: Callable[[], dict[str, AnnotatedFieldInfo]]
+    ) -> None:
+        """Test that a class without a mixin resolves a hint naming a class local to its defining function."""
+
+        assert collect_fields() == {
+            "user_id": create_annotated_field_info(None, PrimaryKey, PrimaryKeyAnnotation)
         }
 
     @pytest.mark.parametrize(

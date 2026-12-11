@@ -3,6 +3,7 @@ from inspect import signature
 
 import pytest
 from pydantic import BaseModel
+from pydantic._internal._model_construction import build_lenient_weakvaluedict, unpack_lenient_weakvaluedict
 
 from pydantic_super_model import FieldNotImplemented, SuperModelPydanticMixin
 from tests.models.local_scope import (
@@ -78,13 +79,17 @@ class TestSuperModelPydanticMixin:
         assert set(create_rebuilt_later_reference_model()().get_annotated_fields(PrimaryKey)) == {"user_id"}
 
     def test_pydantic_offers_rebuild_namespace(self) -> None:
-        """Test that Pydantic keeps the rebuild parameters and namespace attribute local models use."""
+        """Test that Pydantic keeps the rebuild parameters, namespace attribute and helper the lookups use."""
 
         assert {"_parent_namespace_depth", "_types_namespace"} <= set(
             signature(BaseModel.model_rebuild).parameters
         )
 
         assert hasattr(BaseModel, "__pydantic_parent_namespace__")
+
+        namespace: dict[str, object] = {"model": BaseModel, "number": 1}
+
+        assert unpack_lenient_weakvaluedict(build_lenient_weakvaluedict(namespace)) == namespace
 
     def test_omits_unset_none(self) -> None:
         """Test that a default None the caller never supplied is not returned."""

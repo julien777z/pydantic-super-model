@@ -7,6 +7,7 @@ from types import MappingProxyType
 from typing import ClassVar, Final, TypeVar, get_origin, get_type_hints
 
 from pydantic import BaseModel
+from pydantic._internal._model_construction import unpack_lenient_weakvaluedict
 
 from pydantic_super_model.lib.annotation_matching import match_bound_annotation
 from pydantic_super_model.lib.class_cache import cache_per_class
@@ -44,8 +45,8 @@ def string_annotations(model_type: type[object]) -> list[str]:
     return [annotation for annotation in (own_annotations or {}).values() if isinstance(annotation, str)]
 
 
-def capture_defining_scope(model_type: type[object]) -> None:
-    """Keep the names a function-local class's string annotations take from the functions enclosing it."""
+def enclosing_function_scope(model_type: type[object]) -> Mapping[str, object] | None:
+    """Return the names a function-local class's string annotations take from its running functions."""
 
     *function_names, _ = model_type.__qualname__.split(LOCALS_QUALNAME_SEPARATOR)
     pending_functions = {
@@ -53,7 +54,7 @@ def capture_defining_scope(model_type: type[object]) -> None:
     }
 
     if not pending_functions:
-        return
+        return None
 
     referenced_names = {
         name
@@ -83,8 +84,29 @@ def capture_defining_scope(model_type: type[object]) -> None:
 
         frame = frame.f_back
 
-    if found_function:
-        type.__setattr__(model_type, DEFINING_SCOPE_ATTRIBUTE, MappingProxyType(scope))
+    return MappingProxyType(scope) if found_function else None
+
+
+def capture_defining_scope(model_type: type[object]) -> None:
+    """Keep the names a function-local class's string annotations take from the functions enclosing it."""
+
+    scope = enclosing_function_scope(model_type)
+
+    if scope is not None:
+        type.__setattr__(model_type, DEFINING_SCOPE_ATTRIBUTE, scope)
+
+
+def defining_scope(owner: type[object]) -> Mapping[str, object]:
+    """Return the names a class takes from the functions defining it, kept at creation or read now."""
+
+    captured_scope: Mapping[str, object] | None = owner.__dict__.get(DEFINING_SCOPE_ATTRIBUTE)
+
+    if captured_scope is not None:
+        return captured_scope
+
+    pydantic_scope = unpack_lenient_weakvaluedict(owner.__dict__.get("__pydantic_parent_namespace__")) or {}
+
+    return ChainMap(pydantic_scope, dict(enclosing_function_scope(owner) or {}))
 
 
 def resolved_annotations(model_type: type[object], names: frozenset[str] | None) -> dict[str, object]:
@@ -103,7 +125,6 @@ def resolved_annotations(model_type: type[object], names: frozenset[str] | None)
             continue
 
         module_globals: dict[str, object] = getattr(sys.modules.get(owner.__module__), "__dict__", {})
-        defining_scope: Mapping[str, object] = owner.__dict__.get(DEFINING_SCOPE_ATTRIBUTE, {})
         holder = type(
             owner.__name__,
             (),
@@ -118,7 +139,7 @@ def resolved_annotations(model_type: type[object], names: frozenset[str] | None)
             get_type_hints(
                 holder,
                 localns=ChainMap(
-                    {owner.__name__: owner}, dict(defining_scope), module_globals, dict(vars(owner))
+                    {owner.__name__: owner}, dict(defining_scope(owner)), module_globals, dict(vars(owner))
                 ),
                 include_extras=True,
             )

@@ -5,7 +5,13 @@ from typing import Annotated
 
 from pydantic import BaseModel, PrivateAttr
 
-from pydantic_super_model import FieldNotImplemented, SuperModelMixin, SuperModelPydanticMixin
+from pydantic_super_model import (
+    AnnotatedFieldInfo,
+    FieldNotImplemented,
+    SuperModelMixin,
+    SuperModelPydanticMixin,
+    collect_annotated_fields,
+)
 from tests.models.metadata import PrimaryKey
 
 
@@ -95,6 +101,57 @@ def create_plain_local_primary_key_model() -> type[SuperModelMixin]:
         value: _LocalValue | None = None
 
     return _PlainLocalPrimaryKeyModel
+
+
+def create_bare_local_primary_key_model() -> type[BaseModel]:
+    """Create a Pydantic model without a mixin, beside a field naming a function-local class."""
+
+    class _LocalValue(BaseModel):
+        """Model visible only inside this function."""
+
+    class _BareLocalPrimaryKeyModel(BaseModel):
+        """Model without a mixin whose hint names the function-local model."""
+
+        user_id: PrimaryKey = 0
+        value: _LocalValue | None = None
+
+    return _BareLocalPrimaryKeyModel
+
+
+def collect_bare_local_primary_key_fields() -> dict[str, AnnotatedFieldInfo]:
+    """Look up a Pydantic model without a mixin while the function defining its local class runs."""
+
+    class _LocalValue(BaseModel):
+        """Model visible only inside this function."""
+
+    class _BareLocalPrimaryKeyModel(BaseModel):
+        """Model without a mixin whose hint names the function-local model."""
+
+        user_id: PrimaryKey = 0
+        value: _LocalValue | None = None
+
+    return collect_annotated_fields(_BareLocalPrimaryKeyModel, PrimaryKey)
+
+
+def collect_bare_local_primary_key_fields_after_return() -> dict[str, AnnotatedFieldInfo]:
+    """Look up a Pydantic model without a mixin after the function defining its local class returned."""
+
+    return collect_annotated_fields(create_bare_local_primary_key_model(), PrimaryKey)
+
+
+def collect_plain_local_primary_key_fields() -> dict[str, AnnotatedFieldInfo]:
+    """Look up a plain class without a mixin while the function defining its local class runs."""
+
+    class _LocalValue:
+        """Class visible only inside this function."""
+
+    class _PlainBareLocalPrimaryKeyModel:
+        """Plain class without a mixin whose hint names the function-local class."""
+
+        user_id: PrimaryKey = 0
+        value: _LocalValue | None = None
+
+    return collect_annotated_fields(_PlainBareLocalPrimaryKeyModel, PrimaryKey)
 
 
 def create_repeated_local_tree_models() -> list[type[SuperModelPydanticMixin]]:

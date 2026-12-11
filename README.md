@@ -228,7 +228,7 @@ The names are read when the class is created, so a string annotation may only na
 
 An enclosing function that has already returned when the class is created leaves behind only the names its nested functions use in code, which Python keeps for them. A name that appears only inside a string annotation is gone with that function, so it cannot be resolved.
 
-The mixins read these names as the class is created. A function-local class without either mixin, passed to `collect_annotated_fields`, resolves only names from its module and its own body, so naming a local class raises `NameError`.
+The mixins read these names as the class is created. `collect_annotated_fields` also resolves a function-local class without either mixin: a Pydantic model reads the names Pydantic kept from the function defining it, and any class reads the names of its functions still running when it is first looked up. A plain class without a mixin, first looked up after its functions returned, has only the names they use in code, as above.
 
 ## Generic Type Resolution
 
