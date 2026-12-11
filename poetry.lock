@@ -832,4 +832,4 @@ dev = ["black", "isort", "pylint", "pyright"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11,<3.16"
-content-hash = "13803fc66ca1ff048581396dfe50630bc6c2f8eca7db53cbbb4266050c939263"
+content-hash = "1b2e3eeb2c48557718b2cf1cc2bfc3dda7ce75ed934bf5d295ab4d6d2e2f57fb"
