@@ -1,6 +1,8 @@
 from collections.abc import Callable
+from inspect import signature
 
 import pytest
+from pydantic import BaseModel
 
 from pydantic_super_model import FieldNotImplemented, SuperModelPydanticMixin
 from tests.models.local_scope import (
@@ -74,6 +76,15 @@ class TestSuperModelPydanticMixin:
         """Test that a model rebuilt after a later function-local class exists constructs and is looked up."""
 
         assert set(create_rebuilt_later_reference_model()().get_annotated_fields(PrimaryKey)) == {"user_id"}
+
+    def test_pydantic_offers_rebuild_namespace(self) -> None:
+        """Test that Pydantic keeps the rebuild parameters and namespace attribute local models use."""
+
+        assert {"_parent_namespace_depth", "_types_namespace"} <= set(
+            signature(BaseModel.model_rebuild).parameters
+        )
+
+        assert hasattr(BaseModel, "__pydantic_parent_namespace__")
 
     def test_omits_unset_none(self) -> None:
         """Test that a default None the caller never supplied is not returned."""

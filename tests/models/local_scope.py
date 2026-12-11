@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Annotated
 
 from pydantic import BaseModel, PrivateAttr
@@ -168,3 +169,49 @@ def create_rebuilt_later_reference_model() -> type[SuperModelPydanticMixin]:
     _EarlyReferenceModel.model_rebuild()
 
     return _EarlyReferenceModel
+
+
+def create_nested_local_reference_pydantic_model() -> type[SuperModelPydanticMixin]:
+    """Create a model in a nested function, naming a class local to the outer function."""
+
+    class _OuterValue(BaseModel):
+        """Model visible only inside the outer function."""
+
+    def create_inner_model() -> type[SuperModelPydanticMixin]:
+        """Create the model inside the nested function."""
+
+        class _NestedReferenceModel(SuperModelPydanticMixin):
+            """Model naming a model the enclosing function defines."""
+
+            user_id: PrimaryKey = 0
+            value: _OuterValue | None = None
+
+        return _NestedReferenceModel
+
+    return create_inner_model()
+
+
+def create_model_after_enclosing_function_returned() -> type[SuperModelMixin]:
+    """Create a plain class in a nested function after the function enclosing it has returned."""
+
+    def create_enclosing_factory() -> Callable[[], type[SuperModelMixin]]:
+        """Return a factory using this function's local class, then return before it runs."""
+
+        class _OuterValue:
+            """Class visible only inside the enclosing function."""
+
+        def create_inner_model() -> type[SuperModelMixin]:
+            """Create the class once the enclosing function has returned."""
+
+            class _ReturnedEnclosingReferenceModel(SuperModelMixin):
+                """Plain class whose body uses the enclosing function's class, keeping it reachable."""
+
+                user_id: PrimaryKey = 0
+                value: _OuterValue | None = None
+                value_type = _OuterValue
+
+            return _ReturnedEnclosingReferenceModel
+
+        return create_inner_model
+
+    return create_enclosing_factory()()

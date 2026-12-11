@@ -5,6 +5,7 @@ from pydantic import BaseModel, model_validator
 
 from pydantic_super_model.annotations import FieldNotImplemented
 from pydantic_super_model.lib.annotation_lookup import (
+    DEFINING_SCOPE_ATTRIBUTE,
     capture_defining_scope,
     field_declarations,
     private_attribute_declarations,
@@ -27,6 +28,18 @@ def omit_unset_none_values(
     }
 
 
+def share_defining_scope(model: type[BaseModel]) -> None:
+    """Add the names read from a model's enclosing functions to the namespace Pydantic resolves it in."""
+
+    defining_scope: Mapping[str, object] | None = model.__dict__.get(DEFINING_SCOPE_ATTRIBUTE)
+
+    if defining_scope is not None:
+        model.__pydantic_parent_namespace__ = {
+            **defining_scope,
+            **(model.__pydantic_parent_namespace__ or {}),
+        }
+
+
 class SuperModelPydanticMixin(SuperModelMixin, BaseModel):
     """SuperModelMixin with Pydantic auto-validation and unset-None filtering."""
 
@@ -42,6 +55,8 @@ class SuperModelPydanticMixin(SuperModelMixin, BaseModel):
         """Rebuild the model after re-reading the names its annotations take from its enclosing functions."""
 
         capture_defining_scope(cls)
+
+        share_defining_scope(cls)
 
         return super().model_rebuild(
             force=force,

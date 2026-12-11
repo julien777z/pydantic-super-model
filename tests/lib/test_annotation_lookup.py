@@ -16,7 +16,9 @@ from pydantic_super_model.models.bound_annotation import BoundAnnotation
 from tests.fixtures.model_kinds import MODEL_KINDS, ColumnModel, UserModel
 from tests.models.local_scope import (
     create_local_primary_key_model,
+    create_model_after_enclosing_function_returned,
     create_nested_local_reference_model,
+    create_nested_local_reference_pydantic_model,
     create_plain_local_primary_key_model,
     create_repeated_local_tree_models,
     create_repeated_plain_local_tree_models,
@@ -183,10 +185,20 @@ class TestAnnotationLookup:
             assert declared_type_hints(model)["children"] == list[model]
             assert set(model().get_annotated_fields(PrimaryKey)) == {"user_id"}
 
-    def test_resolves_enclosing_function_reference(self) -> None:
+    @pytest.mark.parametrize(
+        "create_model",
+        [
+            pytest.param(create_nested_local_reference_pydantic_model, id="pydantic"),
+            pytest.param(create_nested_local_reference_model, id="plain"),
+            pytest.param(create_model_after_enclosing_function_returned, id="plain-after-return"),
+        ],
+    )
+    def test_resolves_enclosing_function_reference(
+        self, create_model: Callable[[], type[SuperModelMixin]]
+    ) -> None:
         """Test that a class in a nested function resolves a class local to the enclosing function."""
 
-        assert create_nested_local_reference_model()().get_annotated_fields(PrimaryKey) == {
+        assert create_model()().get_annotated_fields(PrimaryKey) == {
             "user_id": create_annotated_field_info(0, PrimaryKey, PrimaryKeyAnnotation)
         }
 
