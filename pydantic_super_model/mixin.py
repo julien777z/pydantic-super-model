@@ -1,26 +1,37 @@
-from pydantic_super_model.annotation_lookup import (
+from collections.abc import Collection
+
+from pydantic_super_model.annotations import FieldNotImplemented
+from pydantic_super_model.lib.annotation_lookup import (
+    capture_defining_scope,
     collect_annotated_declarations,
     collect_annotated_fields,
     field_declaration,
     field_declarations,
 )
-from pydantic_super_model.annotations import FieldNotImplemented
-from pydantic_super_model.generic_resolution import resolve_generic_type
-from pydantic_super_model.models import AnnotatedFieldInfo, MetadataT
+from pydantic_super_model.lib.annotation_matching import MetadataT, matching_metadata
+from pydantic_super_model.lib.generic_resolution import resolve_generic_type
+from pydantic_super_model.models.annotated_field_info import AnnotatedFieldInfo
+
+
+def assert_implemented_fields(field_names: Collection[str]) -> None:
+    """Raise when any field is marked as intentionally not implemented."""
+
+    if field_names:
+        raise NotImplementedError(f"Fields {list(field_names)} are not implemented and should be removed.")
 
 
 class SuperModelMixin:
     """Mixin for annotation introspection and generic type resolution."""
 
+    def __init_subclass__(cls, **kwargs: object) -> None:
+        super().__init_subclass__(**kwargs)
+
+        capture_defining_scope(cls)
+
     def validate_not_implemented_fields(self) -> None:
         """Reject declarations marked as intentionally not implemented."""
 
-        not_implemented_fields = self.get_annotated_declarations(FieldNotImplemented)
-
-        if not_implemented_fields:
-            field_names = list(not_implemented_fields)
-
-            raise NotImplementedError(f"Fields {field_names} are not implemented and should be removed.")
+        assert_implemented_fields(self.get_annotated_declarations(FieldNotImplemented).keys())
 
     def get_type(self) -> type | None:
         """Get the concrete generic type parameter for the instance."""
@@ -69,7 +80,7 @@ class SuperModelMixin:
         if declaration is None:
             raise KeyError(f"{cls.__name__} has no field '{field_name}'.")
 
-        return declaration.matching_metadata(metadata_types)
+        return matching_metadata(declaration, metadata_types)
 
     @classmethod
     def first_field_metadata(cls, field_name: str, metadata_type: type[MetadataT]) -> MetadataT | None:
@@ -84,5 +95,5 @@ class SuperModelMixin:
         return frozenset(
             field_name
             for field_name, declaration in field_declarations(cls).items()
-            if declaration.matching_metadata(metadata_types)
+            if matching_metadata(declaration, metadata_types)
         )

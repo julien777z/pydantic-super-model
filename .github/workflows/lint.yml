@@ -5,9 +5,10 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
+  workflow_call:
 
 concurrency:
-  group: lint-${{ github.ref }}
+  group: lint-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -40,3 +41,6 @@ jobs:
 
       - name: Type check with Pyright
         run: poetry run pyright
+
+      - name: Lint with Pylint
+        run: poetry run pylint pydantic_super_model tests .github/scripts

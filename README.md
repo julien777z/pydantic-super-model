@@ -7,9 +7,9 @@ Generic type introspection and `Annotated` field lookup for any Python class, wi
 ## Features
 
 - Look up fields by their full `Annotated` alias or by a metadata type, matching metadata instances with `isinstance`.
-- Resolve metadata from the class, with no instance, wherever it lives: hoisted onto the field, nested inside a union member, or inside a nested `Annotated`.
+- Resolve metadata from the class, with no instance, wherever it lives: hoisted onto the field, set through Pydantic's `Field(...)`, nested inside a union member, or inside a nested `Annotated`.
 - See through named type aliases, including generic ones: `type` statements on Python 3.12+ and `typing_extensions.TypeAliasType`.
-- Read the concrete generic type parameter an instance was built with.
+- Read the concrete generic type parameter an instance or class was built with.
 - Reject fields marked as intentionally not implemented, checked automatically on Pydantic models.
 - Works with any Python class; the Pydantic mixin adds that validation and unset-`None` filtering.
 - Typed throughout, with a PEP 561 `py.typed` marker.
@@ -139,7 +139,7 @@ OptionalUser(id=None).get_annotated_fields(PrimaryKey)   # {"id": ...}, explicit
 
 ## Class-Level Metadata
 
-Three classmethods answer "which fields of this class carry metadata X" with no instance in hand. Metadata is found both where Pydantic hoists it onto the field, for a bare `Annotated[...]`, and where it stays nested inside a union member or a nested `Annotated`:
+Three classmethods answer "which fields of this class carry metadata X" with no instance in hand. Metadata is found both where Pydantic hoists it onto the field, for a bare `Annotated[...]` or a constraint such as `Field(gt=0)`, and where it stays nested inside a union member or a nested `Annotated`:
 
 ```python
 class ColumnOptions:
@@ -188,6 +188,48 @@ from pydantic_super_model import collect_annotated_fields
 collect_annotated_fields(Record, ColumnOptions)["identifier"].value   # None
 ```
 
+`find_annotation_match` looks inside a single type hint and returns its first match, or `None`:
+
+```python
+from pydantic_super_model import find_annotation_match
+
+find_annotation_match(PrimaryKey, (PrimaryKeyAnnotation,)).matched_metadata   # (PrimaryKeyAnnotation,)
+```
+
+## Classes Defined in Functions
+
+Under `from __future__ import annotations`, a class inheriting `SuperModelMixin` or `SuperModelPydanticMixin` that is defined inside a function may name classes local to that function, or to the functions enclosing it, and every lookup resolves them:
+
+```python
+from __future__ import annotations
+
+from typing import Annotated
+
+from pydantic import BaseModel
+
+from pydantic_super_model import SuperModelPydanticMixin
+
+
+def create_order_model():
+    class LineItem(BaseModel):
+        sku: str
+
+    class Order(SuperModelPydanticMixin):
+        id: Annotated[int, PrimaryKeyAnnotation]
+        items: list[LineItem] = []
+
+    return Order
+
+
+sorted(create_order_model()(id=1).get_annotated_fields(PrimaryKeyAnnotation))   # ["id"]
+```
+
+The names are read when the class is created, so a string annotation may only name local classes its functions have already defined. For a Pydantic model naming one defined later, call `model_rebuild()` once it exists, as Pydantic requires; that reads the names again. Python 3.14's deferred annotations, written without the `__future__` import, may name later local classes freely.
+
+An enclosing function that has already returned when the class is created leaves behind only the names its nested functions use in code, which Python keeps for them. A name that appears only inside a string annotation is gone with that function, so it cannot be resolved.
+
+The mixins read these names as the class is created. `collect_annotated_fields` also resolves a function-local class without either mixin: a Pydantic model reads the names Pydantic kept from the function defining it, and any class reads the names of its functions still running when it is first looked up. A plain class without a mixin, first looked up after its functions returned, has only the names they use in code, as above.
+
 ## Generic Type Resolution
 
 `get_type` returns the concrete generic parameter the instance was built with, or `None`:
@@ -209,6 +251,20 @@ Box[int](value=1).get_type()   # <class 'int'>
 Box(value=1).get_type()        # None, no parameter supplied
 ```
 
+`resolve_generic_type` does the same for a class, a parametrized alias or an instance, against the generic base you name:
+
+```python
+from pydantic_super_model import resolve_generic_type
+
+
+class IntBox(Box[int]):
+    pass
+
+
+resolve_generic_type(IntBox, Box)     # <class 'int'>
+resolve_generic_type(Box[str], Box)   # <class 'str'>
+```
+
 ## Not-Implemented Fields
 
 `FieldNotImplemented` marks a field that should be removed rather than used. `SuperModelPydanticMixin` checks for it on construction:
@@ -228,11 +284,11 @@ On a plain class, call `validate_not_implemented_fields()` yourself, usually at 
 
 ## AnnotatedFieldInfo
 
-The `NamedTuple` returned by `get_annotated_fields` and `get_annotated_field_value`:
+The frozen Pydantic model returned by `get_annotated_fields` and `get_annotated_field_value`:
 
 | Field | Type | Description |
 |---|---|---|
-| `value` | `Any` | The field's current value |
+| `value` | `object` | The field's current value |
 | `annotation` | `object` | The full type annotation |
 | `metadata` | `tuple[object, ...]` | All metadata from `Annotated` |
 | `matched_metadata` | `tuple[object, ...]` | Only the metadata that matched the query |
@@ -240,10 +296,10 @@ The `NamedTuple` returned by `get_annotated_fields` and `get_annotated_field_val
 ## Local Development
 
 ```bash
-poetry install --all-extras              # install
-poetry run pytest                        # run the tests
-poetry run black .                       # format
-poetry run isort .                       # sort imports
-poetry run pylint pydantic_super_model   # lint
-poetry run pyright                       # type check
+poetry install --all-extras                                    # install
+poetry run pytest                                              # run the tests
+poetry run black .                                             # format
+poetry run isort .                                             # sort imports
+poetry run pylint pydantic_super_model tests .github/scripts   # lint
+poetry run pyright                                             # type check
 ```

@@ -1,8 +1,5 @@
 __all__ = ["FieldNotImplemented"]
 
 
-class FieldNotImplementedMarker:
+class FieldNotImplemented:
     """Mark fields that are intentionally not implemented."""
-
-
-FieldNotImplemented = FieldNotImplementedMarker()

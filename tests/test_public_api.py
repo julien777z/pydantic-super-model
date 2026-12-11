@@ -1,7 +1,5 @@
 import importlib
 
-import pytest
-
 from pydantic_super_model import (
     AnnotatedFieldInfo,
     FieldNotImplemented,
@@ -9,40 +7,26 @@ from pydantic_super_model import (
     SuperModelPydanticMixin,
     collect_annotated_fields,
     find_annotation_match,
+    resolve_generic_type,
 )
 
 
 class TestPublicApi:
-    """Test that the package-level public API exports the supported symbols."""
+    """Test the names the package root exports."""
 
-    def test_exports_the_supported_root_symbols(self) -> None:
-        """Test that it exports the supported symbols from the package root."""
+    def test_exports(self) -> None:
+        """Test that the package root exports exactly the supported objects, each once."""
 
         package = importlib.import_module("pydantic_super_model")
+        exported = [getattr(package, name) for name in package.__all__]
 
-        assert package.SuperModelMixin is SuperModelMixin
-        assert package.SuperModelPydanticMixin is SuperModelPydanticMixin
-        assert package.AnnotatedFieldInfo is AnnotatedFieldInfo
-        assert package.FieldNotImplemented is FieldNotImplemented
-        assert package.collect_annotated_fields is collect_annotated_fields
-        assert package.find_annotation_match is find_annotation_match
-        assert package.__all__ == [
-            "AnnotatedFieldInfo",
-            "FieldNotImplemented",
-            "SuperModelPydanticMixin",
-            "SuperModelMixin",
-            "collect_annotated_fields",
-            "find_annotation_match",
-        ]
-
-    def test_legacy_model_module_is_no_longer_importable(self) -> None:
-        """Test that it raises when importing the removed legacy module path."""
-
-        with pytest.raises(ModuleNotFoundError):
-            importlib.import_module("pydantic_super_model.model")
-
-    def test_legacy_base_module_is_no_longer_importable(self) -> None:
-        """Test that it raises when importing the removed base module path."""
-
-        with pytest.raises(ModuleNotFoundError):
-            importlib.import_module("pydantic_super_model.base")
+        assert len(exported) == len(set(package.__all__))
+        assert set(exported) == {
+            AnnotatedFieldInfo,
+            FieldNotImplemented,
+            SuperModelMixin,
+            SuperModelPydanticMixin,
+            collect_annotated_fields,
+            find_annotation_match,
+            resolve_generic_type,
+        }

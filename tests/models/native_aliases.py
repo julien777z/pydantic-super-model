@@ -1,7 +1,7 @@
 from typing import Annotated
 
 from pydantic_super_model import SuperModelMixin, SuperModelPydanticMixin
-from tests.models.metadata import ColumnOptions
+from tests.models.metadata import ColumnOptions, IdentityAlias
 
 type NativeColumnField = Annotated[str, ColumnOptions(name="native")]
 type NativeTagged[T] = Annotated[T, ColumnOptions(name="native-tagged")]
@@ -19,15 +19,7 @@ type Expanding[T] = (
     | Expanding[list[T]]  # pyright: ignore[reportGeneralTypeIssues]
 )
 
-type Identity[T] = T
-type AliasLoop = Identity[AliasLoop]
-
-
-class NativeAliasConfig(SuperModelPydanticMixin):
-    """Model declaring fields with the type statement."""
-
-    column: NativeColumnField | None = None
-    tagged: NativeTaggedColumnField = "tagged"
+type AliasLoop = IdentityAlias[AliasLoop]
 
 
 class PlainNativeAliasConfig(SuperModelMixin):
@@ -35,6 +27,10 @@ class PlainNativeAliasConfig(SuperModelMixin):
 
     column: NativeColumnField | None = None
     tagged: NativeTaggedColumnField = "tagged"
+
+
+class NativeAliasConfig(SuperModelPydanticMixin, PlainNativeAliasConfig):
+    """Model declaring fields with the type statement."""
 
 
 class PlainRecursiveAliasConfig(SuperModelMixin):

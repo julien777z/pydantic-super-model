@@ -1,13 +1,13 @@
 from pydantic_super_model import AnnotatedFieldInfo
 
 
-def build_field_info(
+def create_annotated_field_info(
     value: object,
     annotation: object,
     *metadata: object,
     matched_metadata: tuple[object, ...] = (),
 ) -> AnnotatedFieldInfo:
-    """Build an expected annotated field info object."""
+    """Create the annotated field info a lookup is expected to return."""
 
     return AnnotatedFieldInfo(
         value=value,
