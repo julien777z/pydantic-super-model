@@ -9,3 +9,6 @@ dist/
 .coverage.*
 coverage.xml
 htmlcov/
+
+# Agent working files: screenshots, recordings and notes
+.agent_sources/
