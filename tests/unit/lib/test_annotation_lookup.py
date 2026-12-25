@@ -13,6 +13,7 @@ from pydantic.fields import FieldInfo
 from pydantic_super_model import SuperModelMixin, collect_annotated_fields
 from pydantic_super_model.lib.annotation_lookup import field_declaration_cache
 from tests.fixtures.model_kinds import ColumnModel, UserModel
+from tests.models.local_scope import collect_bare_constraints_after_rebuild
 from tests.models.metadata import (
     MAXIMUM_BOUND,
     MINIMUM_BOUND,
@@ -148,6 +149,11 @@ class TestAnnotationLookup:
         assert model.field_names_with_metadata(ColumnOptions) == {"amount"}
         assert declarations.keys() == fields.keys()
         assert all(declarations[name].field_info is field for name, field in fields.items())
+
+    def test_rebuild_refreshes_model_without_mixin(self) -> None:
+        """Test that a model without a mixin reports the constraints its rebuild resolved."""
+
+        assert set(collect_bare_constraints_after_rebuild()) == {"values"}
 
     def test_matches_equal_unhashable_alias(self) -> None:
         """Test that a field matches an equal alias written separately, even one that cannot be hashed."""

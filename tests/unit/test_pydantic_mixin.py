@@ -11,6 +11,7 @@ from tests.models.local_scope import (
     create_marked_private_local_reference_model,
     create_model_completed_by_lookup,
     create_model_rebuilt_by_enclosing_function,
+    create_model_rebuilt_by_outermost_function,
     create_private_local_reference_model,
     create_rebuilt_later_reference_model,
 )
@@ -105,6 +106,7 @@ class TestSuperModelPydanticMixin:
         [
             pytest.param(create_rebuilt_later_reference_model, id="same-function"),
             pytest.param(create_model_rebuilt_by_enclosing_function, id="enclosing-function"),
+            pytest.param(create_model_rebuilt_by_outermost_function, id="outermost-function"),
             pytest.param(create_model_completed_by_lookup, id="lookup"),
         ],
     )

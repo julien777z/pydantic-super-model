@@ -49,7 +49,6 @@ def own_type_hints(
         {
             "__annotations__": annotations,
             "__module__": owner.__module__,
-            "__type_params__": type_parameters,
         },
     )
 

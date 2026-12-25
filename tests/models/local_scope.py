@@ -3,7 +3,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Annotated
 
-from pydantic import BaseModel, PrivateAttr
+from annotated_types import MaxLen
+from pydantic import BaseModel, Field, PrivateAttr
 
 from pydantic_super_model import (
     AnnotatedFieldInfo,
@@ -342,3 +343,61 @@ def create_model_rebuilt_by_enclosing_function() -> type[SuperModelPydanticMixin
     model.model_rebuild()
 
     return model
+
+
+def create_model_rebuilt_by_outermost_function() -> type[SuperModelPydanticMixin]:
+    """Create a model two functions deep, rebuilt by the outermost one after both returned."""
+
+    def create_middle_model() -> type[SuperModelPydanticMixin]:
+        """Create the model through a nested function, naming a class only this function holds."""
+
+        class _MiddleValue(BaseModel):
+            """Model visible only inside the middle function."""
+
+        def create_inner_model() -> type[SuperModelPydanticMixin]:
+            """Create the model inside the innermost function."""
+
+            class _DeeplyNestedModel(SuperModelPydanticMixin):
+                """Model naming a class of the middle and of the outermost function."""
+
+                user_id: PrimaryKey = 0
+                middle: _MiddleValue | None = None
+                outer: _OuterValue | None = None
+
+            return _DeeplyNestedModel
+
+        return create_inner_model()
+
+    model = create_middle_model()
+
+    class _OuterValue(BaseModel):
+        """Model the outermost function defines after the others returned."""
+
+    model.model_rebuild()
+
+    return model
+
+
+def collect_bare_constraints_after_rebuild() -> dict[str, AnnotatedFieldInfo]:
+    """Look up a constraint on a model without a mixin, looked up before and after its rebuild."""
+
+    class _OuterValue(BaseModel):
+        """Model the model's own function does not hold."""
+
+    def create_inner_model() -> type[BaseModel]:
+        """Create the model inside a nested function."""
+
+        class _BareConstrainedModel(BaseModel):
+            """Model without a mixin whose constraint wraps the enclosing function's model."""
+
+            values: Annotated[list[_OuterValue], Field(max_length=3)] = []
+
+        return _BareConstrainedModel
+
+    model = create_inner_model()
+
+    collect_annotated_fields(model, PrimaryKey)
+
+    model.model_rebuild()
+
+    return collect_annotated_fields(model, MaxLen)
