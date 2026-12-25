@@ -5,11 +5,12 @@ from pydantic import BaseModel, model_validator
 
 from pydantic_super_model.annotations import FieldNotImplemented
 from pydantic_super_model.lib.annotation_lookup import marked_names
+from pydantic_super_model.lib.class_cache import clear_class_cache
 from pydantic_super_model.lib.defining_scope import (
     calling_frame_names,
     capture_defining_scope,
     captured_scope,
-    keep_defining_names,
+    keep_rebuild_names,
 )
 from pydantic_super_model.mixin import SuperModelMixin, assert_implemented_fields
 from pydantic_super_model.models.annotated_field_info import AnnotatedFieldInfo
@@ -44,17 +45,23 @@ class SuperModelPydanticMixin(SuperModelMixin, BaseModel):
 
         capture_defining_scope(cls)
 
-        scope = captured_scope(cls) or {}
-        namespace = (
-            {**calling_frame_names(_parent_namespace_depth), **scope}
-            if _types_namespace is None
-            else {**scope, **_types_namespace}
+        supplied_names = (
+            calling_frame_names(_parent_namespace_depth) if _types_namespace is None else _types_namespace
         )
 
         if force or not cls.__pydantic_complete__:
-            keep_defining_names(cls, namespace)
+            keep_rebuild_names(cls, supplied_names)
 
-        return super().model_rebuild(force=force, raise_errors=raise_errors, _types_namespace=namespace)
+        rebuilt = super().model_rebuild(
+            force=force,
+            raise_errors=raise_errors,
+            _types_namespace={**supplied_names, **(captured_scope(cls) or {})},
+        )
+
+        if rebuilt:
+            clear_class_cache(cls)
+
+        return rebuilt
 
     @model_validator(mode="after")
     def run_not_implemented_fields_validator(self) -> Self:

@@ -9,6 +9,7 @@ from pydantic._internal._model_construction import unpack_lenient_weakvaluedict
 from typing_extensions import Format, get_annotations
 
 DEFINING_SCOPE_ATTRIBUTE: Final[str] = "__super_model_defining_scope__"
+REBUILD_SCOPE_ATTRIBUTE: Final[str] = "__super_model_rebuild_scope__"
 LOCALS_QUALNAME_SEPARATOR: Final[str] = ".<locals>."
 IDENTIFIER_PATTERN: Final[re.Pattern[str]] = re.compile(r"\w+")
 
@@ -80,34 +81,50 @@ def captured_scope(model_type: type[object]) -> Mapping[str, object] | None:
     return model_type.__dict__.get(DEFINING_SCOPE_ATTRIBUTE)
 
 
-def keep_defining_names(model_type: type[object], namespace: Mapping[str, object]) -> None:
-    """Keep the values a namespace gives the names in a class's string annotations."""
-
-    scope = {name: namespace[name] for name in referenced_names(model_type) if name in namespace}
-
-    type.__setattr__(model_type, DEFINING_SCOPE_ATTRIBUTE, MappingProxyType(scope))
-
-
 def capture_defining_scope(model_type: type[object]) -> None:
     """Keep the names a function-local class's string annotations take from the functions enclosing it."""
 
     scope = enclosing_function_scope(model_type)
 
     if scope is not None:
-        keep_defining_names(model_type, {**(captured_scope(model_type) or {}), **scope})
+        kept_scope = {**(captured_scope(model_type) or {}), **scope}
+
+        type.__setattr__(model_type, DEFINING_SCOPE_ATTRIBUTE, MappingProxyType(kept_scope))
 
 
 def defining_scope(owner: type[object]) -> Mapping[str, object]:
-    """Return the names a class takes from the functions defining it."""
-
-    scope = captured_scope(owner)
-
-    if scope is not None:
-        return scope
+    """Return the names a class takes from where it is defined."""
 
     pydantic_scope = unpack_lenient_weakvaluedict(owner.__dict__.get("__pydantic_parent_namespace__")) or {}
+    function_scope = captured_scope(owner)
 
-    return ChainMap(pydantic_scope, dict(enclosing_function_scope(owner) or {}))
+    if function_scope is None:
+        function_scope = enclosing_function_scope(owner) or {}
+
+    return ChainMap(pydantic_scope, dict(function_scope))
+
+
+def rebuild_scope(model_type: type[object]) -> dict[str, object]:
+    """Return the names supplied to rebuilds of a class and the classes it derives from."""
+
+    return {
+        name: value
+        for owner in reversed(model_type.__mro__)
+        for name, value in owner.__dict__.get(REBUILD_SCOPE_ATTRIBUTE, {}).items()
+    }
+
+
+def keep_rebuild_names(model_type: type[object], namespace: Mapping[str, object]) -> None:
+    """Keep the values a rebuild's namespace gives the names in a class's string annotations."""
+
+    names = {name for owner in model_type.__mro__ for name in referenced_names(owner)}
+    supplied_names = {name: namespace[name] for name in names if name in namespace}
+
+    type.__setattr__(
+        model_type,
+        REBUILD_SCOPE_ATTRIBUTE,
+        MappingProxyType({**rebuild_scope(model_type), **supplied_names}),
+    )
 
 
 def calling_frame_names(depth: int) -> Mapping[str, object]:

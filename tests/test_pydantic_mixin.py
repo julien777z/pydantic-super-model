@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from decimal import Decimal
 from types import new_class
 
 import pytest
@@ -13,6 +14,14 @@ from tests.models.local_scope import (
     create_rebuilt_later_reference_model,
 )
 from tests.models.metadata import PrimaryKey
+from tests.models.rebuild_sources import (
+    AmountModel,
+    GenericAmountModel,
+    InheritingAmountModel,
+    MarkedAmountHolder,
+    MarkedAmountModel,
+    create_relocated_model,
+)
 from tests.models.rebuilt_models import ModuleRebuiltModel, NamespaceRebuiltModel
 from tests.models.user import (
     BareMarkerFieldModel,
@@ -112,6 +121,48 @@ class TestSuperModelPydanticMixin:
         """Test that lookups resolve the names a rebuild took from its caller or an explicit namespace."""
 
         assert set(model().get_annotated_fields(PrimaryKey)) == {"user_id"}
+
+    def test_rebuild_keeps_creation_names(self) -> None:
+        """Test that a rebuilt model still resolves the names Pydantic kept when it was created."""
+
+        model = create_relocated_model()
+
+        model.model_rebuild(_types_namespace={"Decimal": Decimal})
+
+        assert set(model().get_annotated_fields(PrimaryKey)) == {"user_id"}
+
+    def test_rebuild_prefers_module_names(self) -> None:
+        """Test that a rebuild's caller cannot replace a name the model's own module defines."""
+
+        AmountModel.model_rebuild(_types_namespace={"Decimal": Decimal, "PrimaryKey": int})
+
+        assert set(AmountModel().get_annotated_fields(PrimaryKey)) == {"user_id"}
+
+    @pytest.mark.parametrize(
+        "model",
+        [
+            pytest.param(InheritingAmountModel, id="inherited"),
+            pytest.param(GenericAmountModel[int], id="parametrized"),
+        ],
+    )
+    def test_rebuild_resolves_base_annotations(self, model: type[SuperModelPydanticMixin]) -> None:
+        """Test that names supplied to a rebuild resolve the annotations of the classes it derives from."""
+
+        model.model_rebuild(_types_namespace={"Decimal": Decimal})
+
+        assert set(model().get_annotated_fields(PrimaryKey)) == {"user_id"}
+
+    def test_rebuild_finds_marker(self) -> None:
+        """Test that a marker unresolved while a holder validated the model is found once it is rebuilt."""
+
+        MarkedAmountHolder.model_rebuild(_types_namespace={"Decimal": Decimal})
+
+        MarkedAmountHolder.model_validate({"inner": {}})
+
+        MarkedAmountModel.model_rebuild(_types_namespace={"Decimal": Decimal})
+
+        with pytest.raises(NotImplementedError):
+            MarkedAmountModel(marked=Decimal(1))
 
     def test_omits_unset_none(self) -> None:
         """Test that a default None the caller never supplied is not returned."""

@@ -52,3 +52,9 @@ def cache_per_class(
         return result
 
     return cached
+
+
+def clear_class_cache(owner: type[object]) -> None:
+    """Drop the results cached on a class."""
+
+    type.__setattr__(owner, CLASS_CACHE_ATTRIBUTE, {})

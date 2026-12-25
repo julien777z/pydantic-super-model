@@ -1,3 +1,4 @@
+import builtins
 import sys
 from collections import ChainMap
 from collections.abc import Collection, Mapping
@@ -10,7 +11,7 @@ from typing_inspection.introspection import AnnotationSource, inspect_annotation
 
 from pydantic_super_model.lib.annotation_matching import match_bound_annotation
 from pydantic_super_model.lib.class_cache import cache_per_class
-from pydantic_super_model.lib.defining_scope import defining_scope
+from pydantic_super_model.lib.defining_scope import defining_scope, rebuild_scope
 from pydantic_super_model.models.annotated_field_info import AnnotatedFieldInfo
 from pydantic_super_model.models.annotation_key import AnnotationKey
 from pydantic_super_model.models.bound_annotation import BoundAnnotation
@@ -26,7 +27,9 @@ def find_annotation_match(
     return match_bound_annotation(BoundAnnotation(annotation=annotation_type, bindings={}), annotations)
 
 
-def own_type_hints(owner: type[object], names: frozenset[str] | None) -> dict[str, object]:
+def own_type_hints(
+    owner: type[object], names: frozenset[str] | None, fallback_names: Mapping[str, object]
+) -> dict[str, object]:
     """Resolve the annotations a class itself declares, all of them or only the named ones."""
 
     annotations = {
@@ -39,20 +42,27 @@ def own_type_hints(owner: type[object], names: frozenset[str] | None) -> dict[st
         return {}
 
     module_globals: dict[str, object] = getattr(sys.modules.get(owner.__module__), "__dict__", {})
+    type_parameters: tuple[TypeVar, ...] = getattr(owner, "__type_params__", ())
     holder = type(
         owner.__name__,
         (),
         {
             "__annotations__": annotations,
             "__module__": owner.__module__,
-            "__type_params__": getattr(owner, "__type_params__", ()),
+            "__type_params__": type_parameters,
         },
     )
 
     return get_type_hints(
         holder,
-        localns=ChainMap(
-            {owner.__name__: owner}, dict(defining_scope(owner)), module_globals, dict(vars(owner))
+        localns=ChainMap[str, object](
+            {owner.__name__: owner},
+            dict(defining_scope(owner)),
+            module_globals,
+            dict(vars(owner)),
+            {parameter.__name__: parameter for parameter in type_parameters},
+            dict(vars(builtins)),
+            dict(fallback_names),
         ),
         include_extras=True,
     )
@@ -105,10 +115,11 @@ def bound_declarations(
     """Bind the resolved annotations a class declares, all of them or only the named ones."""
 
     bindings = type_argument_bindings(model_type)
+    fallback_names = rebuild_scope(model_type)
     declarations = {
         name: BoundAnnotation(annotation=hint, bindings=bindings[owner])
         for owner in reversed(model_type.__mro__)
-        for name, hint in own_type_hints(owner, names).items()
+        for name, hint in own_type_hints(owner, names, fallback_names).items()
     }
 
     return MappingProxyType(
@@ -132,7 +143,7 @@ def field_declaration(model_type: type[BaseModel], field_name: str) -> FieldDecl
     """Return a Pydantic field's declaration."""
 
     if not model_type.__pydantic_fields_complete__:
-        model_type.model_rebuild(raise_errors=False)
+        model_type.model_rebuild(raise_errors=False, _types_namespace={})
 
     field = model_type.model_fields[field_name]
     declarations = field_declaration_cache(model_type)
