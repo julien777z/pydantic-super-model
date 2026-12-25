@@ -56,10 +56,10 @@ def own_type_hints(
         holder,
         localns=ChainMap[str, object](
             {owner.__name__: owner},
+            {parameter.__name__: parameter for parameter in type_parameters},
             dict(defining_scope(owner)),
             module_globals,
             dict(vars(owner)),
-            {parameter.__name__: parameter for parameter in type_parameters},
             dict(vars(builtins)),
             dict(fallback_names),
         ),
