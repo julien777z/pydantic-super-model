@@ -28,12 +28,16 @@ class LaterValue(BaseModel):
 
 
 def create_unresolved_model() -> type[SuperModelPydanticMixin]:
-    """Create a model naming a type its module imports only for type checking."""
+    """Create a model naming a function-local class and a type its module imports only for type checking."""
+
+    class _LocalValue(BaseModel):
+        """Model visible only inside this function."""
 
     class _UnresolvedModel(SuperModelPydanticMixin):
         """Model that completes once a rebuild supplies the type."""
 
         user_id: PrimaryKey = 0
-        amount: Decimal | None = None
+        amount: Annotated[Decimal, ColumnOptions(name="amount")] | None = None
+        value: _LocalValue | None = None
 
     return _UnresolvedModel

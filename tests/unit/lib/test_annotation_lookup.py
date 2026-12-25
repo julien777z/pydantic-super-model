@@ -1,16 +1,17 @@
 import gc
 from collections.abc import Mapping
+from decimal import Decimal
 from types import new_class
 from typing import Annotated, get_args, get_origin, get_type_hints
 from weakref import ref
 
 import pytest
 from annotated_types import Gt, Lt
+from pydantic import ValidationError
 from pydantic.fields import FieldInfo
 
 from pydantic_super_model import SuperModelMixin, collect_annotated_fields
 from pydantic_super_model.lib.annotation_lookup import field_declaration_cache
-from tests.fixtures.annotation_matches import AnnotationMatches
 from tests.fixtures.model_kinds import ColumnModel, UserModel
 from tests.models.metadata import (
     MAXIMUM_BOUND,
@@ -21,25 +22,30 @@ from tests.models.metadata import (
     OtherAnnotation,
     PrimaryKey,
     PrimaryKeyAnnotation,
+    RecordingAnnotation,
 )
 from tests.models.plain_user import (
     FrozenPlainUser,
     PlainClassVariableConfig,
+    PlainUnhashableMetadataConfig,
 )
-from tests.models.postponed_annotations import PostponedConstraintConfig, PostponedLaterConfig
+from tests.models.postponed_annotations import (
+    PostponedConstraintConfig,
+    PostponedLaterConfig,
+    create_unresolved_model,
+)
 from tests.models.user import (
     BoundedConfig,
     ConstrainedKeyRecord,
     ForwardReferenceConfig,
     ForwardTarget,
     KeyedRecord,
-    RebuiltConfig,
 )
 from tests.utils import create_annotated_field_info
 
 
 class TestAnnotationLookup:
-    """Test collecting annotated fields and declarations from classes and instances."""
+    """Test that annotated fields and declarations are collected from classes and instances."""
 
     def test_collects_from_class(self, user_model: UserModel) -> None:
         """Test that a class yields the same matches as its instance, without values."""
@@ -92,7 +98,7 @@ class TestAnnotationLookup:
             "strict": create_annotated_field_info(1, PrimaryKey, PrimaryKeyAnnotation),
         }
 
-    def test_lookups_agree_on_metadata(self) -> None:
+    def test_constraint_metadata_order(self) -> None:
         """Test that a constraint match reports the metadata a class-level lookup returns, in its order."""
 
         field = collect_annotated_fields(PostponedConstraintConfig, Lt)["column"]
@@ -128,18 +134,35 @@ class TestAnnotationLookup:
         assert get_args(target.annotation) == (ForwardTarget, PrimaryKeyAnnotation)
 
     def test_rebuild_replaces_cached_fields(self) -> None:
-        """Test that the field cache keeps one entry per field, for the fields Pydantic rebuilt."""
+        """Test that a lookup before a rebuild leaves one current cache entry per field after it."""
 
-        assert RebuiltConfig.field_names_with_metadata(Gt) == {"key"}
+        model = create_unresolved_model()
 
-        RebuiltConfig.model_rebuild()
+        assert not model.field_names_with_metadata(ColumnOptions)
 
-        fields = RebuiltConfig.model_fields
-        declarations = field_declaration_cache(RebuiltConfig)
+        model.model_rebuild(_types_namespace={"Decimal": Decimal})
 
-        assert RebuiltConfig.field_names_with_metadata(Gt) == {"key"}
+        fields = model.model_fields
+        declarations = field_declaration_cache(model)
+
+        assert model.field_names_with_metadata(ColumnOptions) == {"amount"}
         assert declarations.keys() == fields.keys()
         assert all(declarations[name].field_info is field for name, field in fields.items())
+
+    def test_matches_equal_unhashable_alias(self) -> None:
+        """Test that a field matches an equal alias written separately, even one that cannot be hashed."""
+
+        assert set(
+            collect_annotated_fields(PlainUnhashableMetadataConfig, Annotated[str, ["unhashable"]])
+        ) == {"column"}
+
+    def test_matches_are_frozen(self) -> None:
+        """Test that a match a class shares between lookups cannot be changed."""
+
+        field = collect_annotated_fields(KeyedRecord, PrimaryKey)["first"]
+
+        with pytest.raises(ValidationError):
+            setattr(field, "value", 1)
 
     @pytest.mark.parametrize("name", ["DEFAULT_COLUMN", "WRAPPED_COLUMN", "BARE_COLUMN"])
     def test_omits_class_variables(self, name: str) -> None:
@@ -164,7 +187,7 @@ class TestAnnotationLookup:
         assert set(collect_annotated_fields(model, PrimaryKey)) == field_names
 
     def test_resolves_type_hints_once(self, monkeypatch: pytest.MonkeyPatch, user_model: UserModel) -> None:
-        """Test that repeated lookups on one class resolve its type hints only once."""
+        """Test that lookups for different annotations resolve a class's type hints only once."""
 
         resolved: list[type[object]] = []
 
@@ -180,38 +203,40 @@ class TestAnnotationLookup:
         monkeypatch.setattr("pydantic_super_model.lib.annotation_lookup.get_type_hints", _counting_type_hints)
 
         runtime_user: UserModel = new_class("RuntimeUser", (user_model,))
-        first_lookup = runtime_user(user_id=0).get_annotated_fields(PrimaryKey)
-        resolutions_for_first_lookup = len(resolved)
-        later_lookups = [runtime_user(user_id=0).get_annotated_fields(PrimaryKey) for _ in range(2)]
 
-        assert [first_lookup, *later_lookups] == [
-            {"user_id": create_annotated_field_info(0, PrimaryKey, PrimaryKeyAnnotation)}
-        ] * 3
+        collect_annotated_fields(runtime_user, PrimaryKey)
+
+        resolutions_for_first_lookup = len(resolved)
+
+        collect_annotated_fields(runtime_user, PrimaryKeyAnnotation)
 
         assert resolutions_for_first_lookup > 0
         assert len(resolved) == resolutions_for_first_lookup
 
-    def test_matches_once_per_class(
-        self, user_model: UserModel, annotation_matches: AnnotationMatches
-    ) -> None:
-        """Test that lookups on many instances of one class match each declaration only once."""
+    def test_matches_once_per_class(self, user_model: UserModel) -> None:
+        """Test that only the first instance's lookup compares the class's declarations."""
 
-        user_ids = [1, 2, 3]
+        annotation = RecordingAnnotation()
         runtime_user: UserModel = new_class("RuntimeUser", (user_model,))
-        users = [runtime_user(user_id=user_id) for user_id in user_ids]
+        first_user_id, *later_user_ids = [1, 2, 3]
 
-        annotation_matches.clear()
+        first_lookup = runtime_user(user_id=first_user_id).get_annotated_fields(PrimaryKey, annotation)
+        comparisons_for_first_lookup = len(annotation.comparisons)
 
-        lookups = [user.get_annotated_fields(PrimaryKey) for user in users]
-
-        assert lookups == [
-            {"user_id": create_annotated_field_info(user_id, PrimaryKey, PrimaryKeyAnnotation)}
-            for user_id in user_ids
+        later_lookups = [
+            runtime_user(user_id=user_id).get_annotated_fields(PrimaryKey, annotation)
+            for user_id in later_user_ids
         ]
 
-        assert len(annotation_matches) == len(get_type_hints(user_model))
+        assert [first_lookup, *later_lookups] == [
+            {"user_id": create_annotated_field_info(user_id, PrimaryKey, PrimaryKeyAnnotation)}
+            for user_id in [first_user_id, *later_user_ids]
+        ]
 
-    def test_frees_looked_up_class(self, column_model: ColumnModel) -> None:
+        assert comparisons_for_first_lookup > 0
+        assert len(annotation.comparisons) == comparisons_for_first_lookup
+
+    def test_frees_runtime_class(self, column_model: ColumnModel) -> None:
         """Test that a run-time class whose hints name it stays collectable once looked up."""
 
         runtime_config: type[SuperModelMixin] = new_class("RuntimeColumnConfig", (column_model,))

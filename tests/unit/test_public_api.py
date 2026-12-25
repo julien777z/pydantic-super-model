@@ -12,7 +12,7 @@ from pydantic_super_model import (
 
 
 class TestPublicApi:
-    """Test the names the package root exports."""
+    """Test that the package root exports the supported names."""
 
     def test_exports(self) -> None:
         """Test that the package root exports exactly the supported objects, each once."""

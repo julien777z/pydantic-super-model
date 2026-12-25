@@ -12,6 +12,7 @@ from tests.models.metadata import (
     OtherAnnotatedField,
     PrimaryKey,
     PrimaryKeyAnnotation,
+    RecordingAnnotation,
     SearchOptions,
     TaggedAlias,
     ThemeColorField,
@@ -93,12 +94,6 @@ class TwoPrimaryKeyRecord(SuperModelPydanticMixin):
     second_id: PrimaryKey
 
 
-class NotImplementedFieldModel(SuperModelPydanticMixin):
-    """Model with a required field marked as not implemented."""
-
-    test_field: Annotated[int, FieldNotImplemented]
-
-
 class BareMarkerFieldModel(SuperModelPydanticMixin):
     """Model with a field typed as the not-implemented marker itself."""
 
@@ -117,6 +112,17 @@ class NotImplementedPrivateAttributeModel(SuperModelPydanticMixin):
     """Model with a private attribute marked as not implemented."""
 
     _test_field: Annotated[int, FieldNotImplemented] = PrivateAttr(default=1)
+
+
+def create_recorded_model(annotation: RecordingAnnotation) -> type[SuperModelPydanticMixin]:
+    """Create a model whose field carries the recording annotation."""
+
+    class _RecordedModel(SuperModelPydanticMixin):
+        """Model whose metadata records its comparisons."""
+
+        user_id: Annotated[int, annotation]
+
+    return _RecordedModel
 
 
 class ThemeConfig(SuperModelPydanticMixin):
@@ -206,12 +212,5 @@ class ForwardReferenceConfig(SuperModelPydanticMixin):
     target: Annotated["ForwardTarget", PrimaryKeyAnnotation] | None = None
 
 
-class RebuiltConfig(SuperModelPydanticMixin):
-    """Model whose fields Pydantic collects again once its forward reference resolves."""
-
-    key: PrimaryKey = Field(default=1, gt=MINIMUM_BOUND.gt)
-    target: "ForwardTarget | None" = None
-
-
 class ForwardTarget(BaseModel):
-    """Model declared after the models that refer to it."""
+    """Model declared after the model that refers to it."""

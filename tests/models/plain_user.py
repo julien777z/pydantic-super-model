@@ -14,6 +14,7 @@ from tests.models.metadata import (
     NestedForwardedColumnField,
     NestedIdentityColumnField,
     OptionalColumnField,
+    OverriddenDefaultColumnField,
     PrimaryKey,
     ScopedColumnField,
     TaggedColumnField,
@@ -148,6 +149,7 @@ class PlainParameterAliasConfig(SuperModelMixin):
 
     trailing: TrailingColumnField
     defaulted: DefaultedAlias
+    overridden: OverriddenDefaultColumnField
 
 
 class PlainClassVariableConfig(SuperModelMixin):
@@ -157,6 +159,12 @@ class PlainClassVariableConfig(SuperModelMixin):
     DEFAULT_COLUMN: ClassVar[Annotated[str, ColumnOptions(name="default")]] = "x"
     WRAPPED_COLUMN: Annotated[ClassVar[str], ColumnOptions(name="wrapped")] = "x"
     BARE_COLUMN: ClassVar = "x"
+
+
+class PlainUnhashableMetadataConfig(SuperModelMixin):
+    """Plain class whose metadata cannot be hashed."""
+
+    column: Annotated[str, ["unhashable"]]
 
 
 class PlainFinalConfig(SuperModelMixin):

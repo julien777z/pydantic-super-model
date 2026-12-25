@@ -1,39 +1,43 @@
 from collections.abc import Callable
-from types import new_class
+from typing import get_args
 
 import pytest
+from pydantic.errors import PydanticUndefinedAnnotation
 
-from pydantic_super_model import FieldNotImplemented, SuperModelPydanticMixin
-from tests.fixtures.annotation_matches import AnnotationMatches
+from pydantic_super_model import FieldNotImplemented, SuperModelPydanticMixin, collect_annotated_fields
 from tests.models.local_scope import (
     create_marked_local_reference_model,
     create_marked_private_local_reference_model,
+    create_model_completed_by_lookup,
     create_model_rebuilt_by_enclosing_function,
     create_private_local_reference_model,
     create_rebuilt_later_reference_model,
 )
-from tests.models.metadata import PrimaryKey
-from tests.models.rebuilt_models import ModuleRebuiltModel, NamespaceRebuiltModel
+from tests.models.metadata import ColumnOptions, PrimaryKey, RecordingAnnotation
+from tests.models.postponed_annotations import create_unresolved_model
+from tests.models.rebuilt_models import ModuleRebuiltModel, create_namespace_rebuilt_model
 from tests.models.user import (
     BareMarkerFieldModel,
-    NotImplementedFieldModel,
     NotImplementedPrivateAttributeModel,
     OptionalNotImplementedFieldModel,
     OptionalPrimaryKeyUser,
     PrivateAttributeUser,
-    User,
+    create_recorded_model,
 )
 
 
 class TestSuperModelPydanticMixin:
-    """Test the Pydantic mixin's automatic validation and unset-None filtering."""
+    """Test that construction validates markers, rebuilds keep names and unset None values are omitted."""
 
-    @pytest.mark.parametrize("value", [pytest.param(1, id="truthy"), pytest.param(0, id="falsy")])
-    def test_rejects_marked_field(self, value: int) -> None:
-        """Test that constructing a model with a not-implemented field raises, whatever its value."""
+    @pytest.mark.parametrize(
+        "value",
+        [pytest.param(1, id="truthy"), pytest.param(0, id="falsy"), pytest.param(None, id="none")],
+    )
+    def test_rejects_marked_field(self, value: int | None) -> None:
+        """Test that setting a not-implemented field raises, whatever its value."""
 
         with pytest.raises(NotImplementedError):
-            NotImplementedFieldModel(test_field=value)
+            OptionalNotImplementedFieldModel(test_field=value)
 
     def test_rejects_field_typed_as_marker(self) -> None:
         """Test that a field whose type is the marker itself is rejected."""
@@ -47,20 +51,21 @@ class TestSuperModelPydanticMixin:
         with pytest.raises(NotImplementedError):
             NotImplementedPrivateAttributeModel()
 
-    def test_checks_markers_once_per_class(self, annotation_matches: AnnotationMatches) -> None:
+    def test_checks_markers_once_per_class(self) -> None:
         """Test that constructing many instances of one model checks its markers only once."""
 
-        runtime_user = new_class("RuntimeUser", (User,))
+        annotation = RecordingAnnotation()
+        model = create_recorded_model(annotation)
 
-        runtime_user(user_id=1)
+        model.model_validate({"user_id": 1})
 
-        assert annotation_matches
+        assert FieldNotImplemented in annotation.comparisons
 
-        annotation_matches.clear()
+        annotation.comparisons.clear()
 
-        runtime_user(user_id=2)
+        model.model_validate({"user_id": 2})
 
-        assert not annotation_matches
+        assert not annotation.comparisons
 
     def test_allows_unset_marked_field(self) -> None:
         """Test that an unset optional not-implemented field is left out of validation."""
@@ -92,6 +97,7 @@ class TestSuperModelPydanticMixin:
         [
             pytest.param(create_rebuilt_later_reference_model, id="same-function"),
             pytest.param(create_model_rebuilt_by_enclosing_function, id="enclosing-function"),
+            pytest.param(create_model_completed_by_lookup, id="lookup"),
         ],
     )
     def test_rebuild_resolves_later_local_reference(
@@ -101,24 +107,41 @@ class TestSuperModelPydanticMixin:
 
         assert set(create_model()().get_annotated_fields(PrimaryKey)) == {"user_id"}
 
-    @pytest.mark.parametrize(
-        "model",
-        [
-            pytest.param(ModuleRebuiltModel, id="calling-module"),
-            pytest.param(NamespaceRebuiltModel, id="explicit-namespace"),
-        ],
-    )
-    def test_rebuild_keeps_supplied_names(self, model: type[SuperModelPydanticMixin]) -> None:
-        """Test that lookups resolve the names a rebuild took from its caller or an explicit namespace."""
+    def test_rebuild_keeps_module_names(self) -> None:
+        """Test that lookups resolve the names a rebuild took from the module calling it."""
 
-        assert set(model().get_annotated_fields(PrimaryKey)) == {"user_id"}
+        assert set(ModuleRebuiltModel().get_annotated_fields(PrimaryKey)) == {"user_id"}
+
+    def test_rebuild_keeps_explicit_names(self) -> None:
+        """Test that lookups resolve the names a rebuild took from an explicit namespace."""
+
+        assert set(create_namespace_rebuilt_model()().get_annotated_fields(PrimaryKey)) == {"user_id"}
+
+    def test_forced_rebuild_replaces_names(self) -> None:
+        """Test that a forced rebuild of a complete model makes lookups resolve its new names."""
+
+        model = create_namespace_rebuilt_model()
+        model.model_rebuild(force=True, _types_namespace={"Decimal": int})
+
+        amount = collect_annotated_fields(model, ColumnOptions)["amount"]
+
+        assert get_args(amount.annotation)[0] is int
+
+    def test_rebuild_raises_on_unresolved_name(self) -> None:
+        """Test that rebuilding a model whose names are still missing raises."""
+
+        with pytest.raises(PydanticUndefinedAnnotation):
+            create_unresolved_model().model_rebuild()
 
     def test_omits_unset_none(self) -> None:
         """Test that a default None the caller never supplied is not returned."""
 
         assert not OptionalPrimaryKeyUser().get_annotated_fields(PrimaryKey)
 
-    def test_omits_private_attributes(self) -> None:
-        """Test that a private attribute carrying the annotation is not reported as a field."""
+    def test_private_attributes_are_declarations(self) -> None:
+        """Test that an annotated private attribute is reported as a declaration but not as a field."""
 
-        assert set(PrivateAttributeUser(user_id=1).get_annotated_fields(PrimaryKey)) == {"user_id"}
+        user = PrivateAttributeUser(user_id=1)
+
+        assert set(user.get_annotated_fields(PrimaryKey)) == {"user_id"}
+        assert set(user.get_annotated_declarations(PrimaryKey)) == {"user_id", "_note"}

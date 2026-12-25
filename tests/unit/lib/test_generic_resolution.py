@@ -12,7 +12,7 @@ from tests.models.user import UserWithType
 
 
 class TestResolveGenericType:
-    """Test resolving the concrete generic type parameter of classes, aliases and instances."""
+    """Test that the concrete type parameter of classes, aliases and instances is resolved."""
 
     def test_subclass_after_parent(self) -> None:
         """Test that a parametrized subclass resolves its own type after its parent was resolved."""
@@ -30,12 +30,12 @@ class TestResolveGenericType:
         ("alias", "expected"),
         [pytest.param(PlainLabel[str], str, id="str"), pytest.param(PlainLabel[bytes], bytes, id="bytes")],
     )
-    def test_plain_generic_alias(self, alias: object, expected: type[object]) -> None:
+    def test_plain_alias(self, alias: object, expected: type[object]) -> None:
         """Test that a parametrized plain generic alias reports its own type argument."""
 
         assert resolve_generic_type(alias, PlainLabel) is expected
 
-    def test_frees_resolved_class(self) -> None:
+    def test_frees_runtime_class(self) -> None:
         """Test that a run-time class its type argument refers back to stays collectable once resolved."""
 
         runtime_label = new_class("RuntimeLabel")

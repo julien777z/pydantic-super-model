@@ -1,7 +1,9 @@
+from typing import Annotated
+
 from pydantic import BaseModel
 
 from pydantic_super_model import SuperModelMixin, SuperModelPydanticMixin
-from tests.models.metadata import PrimaryKey
+from tests.models.metadata import OtherAnnotation, PrimaryKey
 
 
 def create_quoted_local_primary_key_model() -> type[SuperModelPydanticMixin]:
@@ -20,15 +22,19 @@ def create_quoted_local_primary_key_model() -> type[SuperModelPydanticMixin]:
 
 
 def create_plain_quoted_local_primary_key_model() -> type[SuperModelMixin]:
-    """Create a plain class with a primary key beside an attribute quoting a function-local class."""
+    """Create a plain class with a primary key beside attributes quoting function-local classes."""
 
     class _LocalValue:
         """Class visible only inside this function."""
 
+    class _AnnotatedValue:
+        """Class named only inside Annotated."""
+
     class _PlainQuotedLocalPrimaryKeyModel(SuperModelMixin):
-        """Plain class whose lookups resolve a quoted name nested in a hint."""
+        """Plain class whose lookups resolve quoted names nested in its hints."""
 
         user_id: PrimaryKey = 0
         values: list["_LocalValue"] = []
+        annotated: Annotated["_AnnotatedValue", OtherAnnotation] | None = None
 
     return _PlainQuotedLocalPrimaryKeyModel

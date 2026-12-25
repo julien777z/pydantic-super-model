@@ -39,6 +39,21 @@ class SearchOptions:
         self.weight = weight
 
 
+class RecordingAnnotation:
+    """Annotation recording everything a lookup compares it with."""
+
+    def __init__(self) -> None:
+        self.comparisons: list[object] = []
+
+    def __eq__(self, other: object) -> bool:
+        self.comparisons.append(other)
+
+        return self is other
+
+    def __hash__(self) -> int:
+        return id(self)
+
+
 THEME_COLOR_LABEL: Final = "theme_color"
 THEME_COLOR_OPTIONS: Final = ThemeColorOptions(palette="northern-lights", allow_gradients=True)
 MINIMUM_BOUND: Final = Gt(gt=0)
@@ -116,3 +131,5 @@ DefaultedValue = TypeVar("DefaultedValue", default=Annotated[str, ColumnOptions(
 DefaultedAlias = TypeAliasType(
     "DefaultedAlias", Annotated[DefaultedValue, SearchOptions(weight=19)], type_params=(DefaultedValue,)
 )
+
+OverriddenDefaultColumnField = DefaultedAlias[Annotated[str, ColumnOptions(name="written-argument")]]

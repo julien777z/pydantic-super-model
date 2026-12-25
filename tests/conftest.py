@@ -1,6 +1,6 @@
 import sys
 
-pytest_plugins = ["tests.fixtures.annotation_matches", "tests.fixtures.model_kinds"]
+pytest_plugins = ["tests.fixtures.model_kinds"]
 
 collect_ignore: list[str] = []
 

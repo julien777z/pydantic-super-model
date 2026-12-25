@@ -9,7 +9,7 @@ from tests.utils import create_annotated_field_info
 
 
 class TestAnnotationLookupDeferredAnnotations:
-    """Test lookups on classes whose annotations Python 3.14 evaluates only when read."""
+    """Test that classes whose annotations Python 3.14 evaluates only when read are looked up."""
 
     def test_resolves_later_local_reference(self) -> None:
         """Test that a class naming a function-local class defined after it is created and looked up."""

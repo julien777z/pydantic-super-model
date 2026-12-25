@@ -4,7 +4,6 @@ from types import new_class
 import pytest
 
 from pydantic_super_model import AnnotatedFieldInfo, SuperModelMixin, collect_annotated_fields
-from pydantic_super_model.lib.annotation_lookup import bound_declarations
 from pydantic_super_model.lib.defining_scope import string_identifiers
 from tests.fixtures.model_kinds import MODEL_KINDS, UserModel
 from tests.models.local_scope import (
@@ -12,11 +11,13 @@ from tests.models.local_scope import (
     collect_plain_local_primary_key_fields,
     create_local_primary_key_model,
     create_model_after_enclosing_function_returned,
+    create_model_through_unrelated_caller,
     create_nested_local_reference_model,
     create_nested_local_reference_pydantic_model,
     create_plain_local_primary_key_model,
     create_repeated_local_tree_models,
     create_repeated_plain_local_tree_models,
+    create_shadowed_local_reference_model,
 )
 from tests.models.metadata import PrimaryKey, PrimaryKeyAnnotation
 from tests.models.quoted_annotations import (
@@ -27,7 +28,7 @@ from tests.utils import create_annotated_field_info
 
 
 class TestDefiningScope:
-    """Test resolving the names annotations take from the functions defining a class."""
+    """Test that annotations resolve the names they take from the functions defining a class."""
 
     def test_reads_non_ascii_identifiers(self) -> None:
         """Test that a string annotation's names are read whole when they start with a non-ASCII letter."""
@@ -86,7 +87,7 @@ class TestDefiningScope:
         """Test that each definition of a function-local class naming itself resolves to that definition."""
 
         for model in create_models():
-            assert bound_declarations(model, None)["children"].annotation == list[model]
+            assert set(model().get_annotated_fields(list[model])) == {"children"}
             assert set(model().get_annotated_fields(PrimaryKey)) == {"user_id"}
 
     @pytest.mark.parametrize(
@@ -106,7 +107,23 @@ class TestDefiningScope:
             "user_id": create_annotated_field_info(0, PrimaryKey, PrimaryKeyAnnotation)
         }
 
-    def test_resolves_class_outside_defining_function(self, user_model: UserModel) -> None:
+    @pytest.mark.parametrize(
+        "create_model",
+        [
+            pytest.param(create_shadowed_local_reference_model, id="nested-function"),
+            pytest.param(create_model_through_unrelated_caller, id="unrelated-caller"),
+        ],
+    )
+    def test_nearest_enclosing_name_wins(
+        self, create_model: Callable[[], tuple[type[SuperModelMixin], type[object]]]
+    ) -> None:
+        """Test that a name several running functions define resolves to the nearest enclosing one's class."""
+
+        model, expected_value = create_model()
+
+        assert set(collect_annotated_fields(model, expected_value)) == {"value"}
+
+    def test_resolves_outside_running_function(self, user_model: UserModel) -> None:
         """Test that a class naming a function that is not running resolves its hints from its module."""
 
         detached_user: type[SuperModelMixin] = new_class(

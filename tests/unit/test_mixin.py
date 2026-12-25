@@ -43,7 +43,7 @@ USER_IDS: Final = [pytest.param(1, id="truthy"), pytest.param(0, id="falsy")]
 
 
 class TestSuperModelMixin:
-    """Test the mixin's annotation introspection and generic type resolution."""
+    """Test that instances and classes report their annotated fields, metadata and generic type."""
 
     @pytest.mark.parametrize("user_id", USER_IDS)
     @pytest.mark.parametrize(
@@ -74,11 +74,6 @@ class TestSuperModelMixin:
         assert unannotated_user_model(user_id=1).get_annotated_fields(int) == {
             "user_id": create_annotated_field_info(1, int)
         }
-
-    def test_unannotated_fields_match_nothing(self, unannotated_user_model: UnannotatedUserModel) -> None:
-        """Test that fields carrying no metadata do not match an annotation."""
-
-        assert not unannotated_user_model(user_id=1).get_annotated_fields(PrimaryKey)
 
     @pytest.mark.parametrize(
         "annotations",

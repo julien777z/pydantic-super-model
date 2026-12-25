@@ -32,7 +32,7 @@ from tests.utils import create_annotated_field_info
 
 
 class TestBoundAnnotation:
-    """Test resolving metadata through aliases, unions and nested Annotated layers."""
+    """Test that metadata is resolved through aliases, unions and nested Annotated layers."""
 
     @pytest.mark.parametrize(
         ("field", "names"),
@@ -86,39 +86,21 @@ class TestBoundAnnotation:
         assert (column.name, search.weight) == (name, weight)
 
     @pytest.mark.parametrize("field", ["identity", "forwarded", "nested_forwarded"])
-    def test_bound_argument_matches_type(self, aliased_model: AliasedModel, field: str) -> None:
+    def test_argument_matches_type(self, aliased_model: AliasedModel, field: str) -> None:
         """Test that a bound alias argument matches the concrete type written for it."""
 
         assert collect_annotated_fields(aliased_model, str)[field].annotation is str
 
-    @pytest.mark.parametrize(
-        ("field", "name"),
-        [
-            pytest.param("column", "alias", id="optional-alias"),
-            pytest.param("identity", "argument", id="identity"),
-            pytest.param("nested_forwarded", "nested-forwarded", id="nested-forwarded"),
-        ],
-    )
-    def test_alias_matched_metadata(
-        self,
-        aliased_model: AliasedModel,
-        field: str,
-        name: str,
-    ) -> None:
-        """Test that a metadata class lookup matches metadata inside an alias."""
-
-        (column,) = collect_annotated_fields(aliased_model, ColumnOptions)[field].matched_metadata
-
-        assert isinstance(column, ColumnOptions)
-        assert column.name == name
-
     def test_alias_lookup_keeps_identity(self, aliased_model: AliasedModel) -> None:
-        """Test that looking up an alias returns the alias itself with every nested metadata item."""
+        """Test that an alias lookup returns the alias itself, and a metadata class lookup the item inside."""
 
         field = collect_annotated_fields(aliased_model, NestedAliasedColumnField)["column"]
+        (column,) = collect_annotated_fields(aliased_model, ColumnOptions)["column"].matched_metadata
 
         assert field.annotation is NestedAliasedColumnField
         assert [type(item) for item in field.metadata] == [SearchOptions, ColumnOptions]
+        assert isinstance(column, ColumnOptions)
+        assert column.name == "alias"
 
     def test_selects_aliased_fields(self, aliased_model: AliasedModel) -> None:
         """Test that class-level field selection sees metadata inside every alias."""
@@ -159,21 +141,21 @@ class TestBoundAnnotation:
         assert isinstance(column, ColumnOptions)
         assert (annotated_field.value, column.name) == (value, name)
 
-    def test_variadic_binds_trailing_arguments(self) -> None:
-        """Test that parameters after a variadic one bind the trailing arguments."""
+    @pytest.mark.parametrize(
+        ("field", "name", "weight"),
+        [
+            pytest.param("trailing", "trailing-argument", 13, id="after-variadic"),
+            pytest.param("defaulted", "default-argument", 19, id="default"),
+            pytest.param("overridden", "written-argument", 19, id="written-over-default"),
+        ],
+    )
+    def test_parameter_binds_argument(self, field: str, name: str, weight: int) -> None:
+        """Test that a parameter binds the argument written in its position, else its default."""
 
-        column, search = PlainParameterAliasConfig.field_metadata("trailing", SearchOptions, ColumnOptions)
+        column, search = PlainParameterAliasConfig.field_metadata(field, SearchOptions, ColumnOptions)
 
         assert isinstance(column, ColumnOptions) and isinstance(search, SearchOptions)
-        assert (column.name, search.weight) == ("trailing-argument", 13)
-
-    def test_unwritten_argument_binds_default(self) -> None:
-        """Test that a type parameter without an argument binds its declared default."""
-
-        column, search = PlainParameterAliasConfig.field_metadata("defaulted", SearchOptions, ColumnOptions)
-
-        assert isinstance(column, ColumnOptions) and isinstance(search, SearchOptions)
-        assert (column.name, search.weight) == ("default-argument", 19)
+        assert (column.name, search.weight) == (name, weight)
 
     def test_match_substitutes_arguments(self) -> None:
         """Test that a match inside a generic alias reports its arguments substituted."""
@@ -209,6 +191,7 @@ class TestBoundAnnotation:
         assert [item.name for item in model.field_metadata("column", ColumnOptions)] == [name]
         assert class_column.name == name
         assert (instance_field.value, instance_column.name) == ("x", name)
+        assert get_args(class_field.annotation)[0] is str
 
     @pytest.mark.parametrize("model", [TwoArgumentConfig, PlainTwoArgumentConfig], ids=MODEL_KINDS)
     def test_shared_parameter_binds_per_base(self, model: type[SuperModelMixin]) -> None:
