@@ -6,7 +6,7 @@ version = "0.8.0"
 description = "Reusable constraint types to use with typing.Annotated"
 optional = false
 python-versions = ">=3.10"
-groups = ["main"]
+groups = ["main", "test"]
 files = [
     {file = "annotated_types-0.8.0-py3-none-any.whl", hash = "sha256:f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0"},
     {file = "annotated_types-0.8.0.tar.gz", hash = "sha256:13b2beaad985e05e2d6407ee4c4f35590b11f8d693a258a561055cac8f64cab7"},
@@ -832,4 +832,4 @@ dev = ["black", "isort", "pylint", "pyright"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11,<3.16"
-content-hash = "13803fc66ca1ff048581396dfe50630bc6c2f8eca7db53cbbb4266050c939263"
+content-hash = "84a682c3e3bd799e088b7206d5b2a8ddb8e6b610c2dea48f0222ccc4b904373d"
