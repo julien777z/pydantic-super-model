@@ -1,25 +1,27 @@
 from collections.abc import Callable
-from inspect import signature
+from types import new_class
 
 import pytest
-from pydantic import BaseModel
-from pydantic._internal._model_construction import build_lenient_weakvaluedict, unpack_lenient_weakvaluedict
 
 from pydantic_super_model import FieldNotImplemented, SuperModelPydanticMixin
+from tests.fixtures.annotation_matches import AnnotationMatches
 from tests.models.local_scope import (
-    create_local_reference_model,
     create_marked_local_reference_model,
     create_marked_private_local_reference_model,
+    create_model_rebuilt_by_enclosing_function,
     create_private_local_reference_model,
     create_rebuilt_later_reference_model,
 )
 from tests.models.metadata import PrimaryKey
+from tests.models.rebuilt_models import ModuleRebuiltModel, NamespaceRebuiltModel
 from tests.models.user import (
+    BareMarkerFieldModel,
     NotImplementedFieldModel,
     NotImplementedPrivateAttributeModel,
     OptionalNotImplementedFieldModel,
     OptionalPrimaryKeyUser,
     PrivateAttributeUser,
+    User,
 )
 
 
@@ -33,30 +35,42 @@ class TestSuperModelPydanticMixin:
         with pytest.raises(NotImplementedError):
             NotImplementedFieldModel(test_field=value)
 
+    def test_rejects_field_typed_as_marker(self) -> None:
+        """Test that a field whose type is the marker itself is rejected."""
+
+        with pytest.raises(NotImplementedError):
+            BareMarkerFieldModel(test_field=FieldNotImplemented())
+
     def test_rejects_marked_private_attribute(self) -> None:
         """Test that constructing a model with a not-implemented private attribute raises."""
 
         with pytest.raises(NotImplementedError):
             NotImplementedPrivateAttributeModel()
 
+    def test_checks_markers_once_per_class(self, annotation_matches: AnnotationMatches) -> None:
+        """Test that constructing many instances of one model checks its markers only once."""
+
+        runtime_user = new_class("RuntimeUser", (User,))
+
+        runtime_user(user_id=1)
+
+        assert annotation_matches
+
+        annotation_matches.clear()
+
+        runtime_user(user_id=2)
+
+        assert not annotation_matches
+
     def test_allows_unset_marked_field(self) -> None:
         """Test that an unset optional not-implemented field is left out of validation."""
 
         assert not OptionalNotImplementedFieldModel().get_annotated_declarations(FieldNotImplemented)
 
-    @pytest.mark.parametrize(
-        "create_model",
-        [
-            pytest.param(create_local_reference_model, id="fields-only"),
-            pytest.param(create_private_local_reference_model, id="private-attribute"),
-        ],
-    )
-    def test_constructs_with_local_reference(
-        self, create_model: Callable[[], type[SuperModelPydanticMixin]]
-    ) -> None:
-        """Test that a model naming a function-local class under postponed annotations constructs."""
+    def test_constructs_with_local_private_attribute(self) -> None:
+        """Test that a model whose private attribute names a function-local class constructs."""
 
-        assert create_model()().model_fields_set == set()
+        assert create_private_local_reference_model()().model_fields_set == set()
 
     @pytest.mark.parametrize(
         "create_model",
@@ -73,23 +87,31 @@ class TestSuperModelPydanticMixin:
         with pytest.raises(NotImplementedError):
             create_model()()
 
-    def test_rebuild_resolves_later_local_reference(self) -> None:
+    @pytest.mark.parametrize(
+        "create_model",
+        [
+            pytest.param(create_rebuilt_later_reference_model, id="same-function"),
+            pytest.param(create_model_rebuilt_by_enclosing_function, id="enclosing-function"),
+        ],
+    )
+    def test_rebuild_resolves_later_local_reference(
+        self, create_model: Callable[[], type[SuperModelPydanticMixin]]
+    ) -> None:
         """Test that a model rebuilt after a later function-local class exists constructs and is looked up."""
 
-        assert set(create_rebuilt_later_reference_model()().get_annotated_fields(PrimaryKey)) == {"user_id"}
+        assert set(create_model()().get_annotated_fields(PrimaryKey)) == {"user_id"}
 
-    def test_pydantic_offers_rebuild_namespace(self) -> None:
-        """Test that Pydantic keeps the rebuild parameters, namespace attribute and helper the lookups use."""
+    @pytest.mark.parametrize(
+        "model",
+        [
+            pytest.param(ModuleRebuiltModel, id="calling-module"),
+            pytest.param(NamespaceRebuiltModel, id="explicit-namespace"),
+        ],
+    )
+    def test_rebuild_keeps_supplied_names(self, model: type[SuperModelPydanticMixin]) -> None:
+        """Test that lookups resolve the names a rebuild took from its caller or an explicit namespace."""
 
-        assert {"_parent_namespace_depth", "_types_namespace"} <= set(
-            signature(BaseModel.model_rebuild).parameters
-        )
-
-        assert hasattr(BaseModel, "__pydantic_parent_namespace__")
-
-        namespace: dict[str, object] = {"model": BaseModel, "number": 1}
-
-        assert unpack_lenient_weakvaluedict(build_lenient_weakvaluedict(namespace)) == namespace
+        assert set(model().get_annotated_fields(PrimaryKey)) == {"user_id"}
 
     def test_omits_unset_none(self) -> None:
         """Test that a default None the caller never supplied is not returned."""

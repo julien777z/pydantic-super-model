@@ -15,20 +15,6 @@ from pydantic_super_model import (
 from tests.models.metadata import PrimaryKey
 
 
-def create_local_reference_model() -> type[SuperModelPydanticMixin]:
-    """Create a model whose field names a class only this function's scope holds."""
-
-    class _LocalValue(BaseModel):
-        """Model visible only inside this function."""
-
-    class _LocalReferenceModel(SuperModelPydanticMixin):
-        """Model referring to the function-local model under postponed annotations."""
-
-        value: _LocalValue | None = None
-
-    return _LocalReferenceModel
-
-
 def create_marked_local_reference_model() -> type[SuperModelPydanticMixin]:
     """Create a local-reference model that also has a field marked as not implemented."""
 
@@ -116,21 +102,6 @@ def create_bare_local_primary_key_model() -> type[BaseModel]:
         value: _LocalValue | None = None
 
     return _BareLocalPrimaryKeyModel
-
-
-def collect_bare_local_primary_key_fields() -> dict[str, AnnotatedFieldInfo]:
-    """Look up a Pydantic model without a mixin while the function defining its local class runs."""
-
-    class _LocalValue(BaseModel):
-        """Model visible only inside this function."""
-
-    class _BareLocalPrimaryKeyModel(BaseModel):
-        """Model without a mixin whose hint names the function-local model."""
-
-        user_id: PrimaryKey = 0
-        value: _LocalValue | None = None
-
-    return collect_annotated_fields(_BareLocalPrimaryKeyModel, PrimaryKey)
 
 
 def collect_bare_local_primary_key_fields_after_return() -> dict[str, AnnotatedFieldInfo]:
@@ -272,3 +243,31 @@ def create_model_after_enclosing_function_returned() -> type[SuperModelMixin]:
         return create_inner_model
 
     return create_enclosing_factory()()
+
+
+def create_model_rebuilt_by_enclosing_function() -> type[SuperModelPydanticMixin]:
+    """Create a model in a nested function, rebuilt by the enclosing one after the nested one returned."""
+
+    def create_inner_model() -> type[SuperModelPydanticMixin]:
+        """Create the model beside a class only this function holds."""
+
+        class _InnerValue(BaseModel):
+            """Model visible only inside the nested function."""
+
+        class _RebuiltOutsideModel(SuperModelPydanticMixin):
+            """Model naming a class of each function."""
+
+            user_id: PrimaryKey = 0
+            inner: _InnerValue | None = None
+            outer: _OuterValue | None = None
+
+        return _RebuiltOutsideModel
+
+    model = create_inner_model()
+
+    class _OuterValue(BaseModel):
+        """Model the enclosing function defines after the nested function returned."""
+
+    model.model_rebuild()
+
+    return model

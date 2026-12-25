@@ -1,10 +1,7 @@
-from typing import Annotated, TypeVar, get_origin
+from typing import Annotated, get_origin
 
 from pydantic_super_model.models.annotated_field_info import AnnotatedFieldInfo
 from pydantic_super_model.models.bound_annotation import BoundAnnotation
-from pydantic_super_model.models.field_declaration import FieldDeclaration
-
-MetadataT = TypeVar("MetadataT")
 
 
 def matches_requested_annotation(candidate: object, annotations: tuple[object, ...]) -> bool:
@@ -25,9 +22,9 @@ def matches_requested_annotation(candidate: object, annotations: tuple[object, .
 def match_bound_annotation(
     bound: BoundAnnotation,
     annotations: tuple[object, ...],
-    constraints: tuple[object, ...] = (),
+    declared_metadata: tuple[object, ...] = (),
 ) -> AnnotatedFieldInfo | None:
-    """Return the outermost node matching a requested annotation, else a match among the constraints."""
+    """Return the outermost node matching a requested annotation, else a match in the declared metadata."""
 
     for node in bound.walk():
         metadata = node.annotated_metadata
@@ -46,37 +43,16 @@ def match_bound_annotation(
             matched_metadata=matched_metadata,
         )
 
-    matched_constraints = tuple(
-        item for item in constraints if matches_requested_annotation(item, annotations)
+    matched_metadata = tuple(
+        item for item in declared_metadata if matches_requested_annotation(item, annotations)
     )
 
-    if not matched_constraints:
+    if not matched_metadata:
         return None
 
     return AnnotatedFieldInfo(
         value=None,
         annotation=bound.resolved().concrete_annotation(),
-        metadata=(*bound.nested_metadata, *constraints),
-        matched_metadata=matched_constraints,
+        metadata=declared_metadata,
+        matched_metadata=matched_metadata,
     )
-
-
-def declared_metadata(declaration: FieldDeclaration) -> tuple[object, ...]:
-    """Return every metadata item a field declaration carries, outermost first."""
-
-    return (*declaration.metadata, *declaration.bound_annotation.nested_metadata)
-
-
-def matching_metadata(
-    declaration: FieldDeclaration,
-    metadata_types: tuple[type[MetadataT], ...],
-) -> tuple[MetadataT, ...]:
-    """Return a field declaration's metadata instances of the requested types, outermost first."""
-
-    return tuple(item for item in declared_metadata(declaration) if isinstance(item, metadata_types))
-
-
-def carries_annotation(declaration: FieldDeclaration, annotations: tuple[object, ...]) -> bool:
-    """Return whether a field declaration carries metadata matching any requested annotation."""
-
-    return any(matches_requested_annotation(item, annotations) for item in declared_metadata(declaration))

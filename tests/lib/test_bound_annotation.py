@@ -2,8 +2,8 @@ from typing import Annotated, get_args
 
 import pytest
 
-from pydantic_super_model import collect_annotated_fields, find_annotation_match
-from tests.fixtures.model_kinds import AliasedModel
+from pydantic_super_model import SuperModelMixin, collect_annotated_fields, find_annotation_match
+from tests.fixtures.model_kinds import MODEL_KINDS, AliasedModel
 from tests.models.metadata import (
     ColumnOptions,
     NestedAliasedColumnField,
@@ -11,12 +11,21 @@ from tests.models.metadata import (
     SearchOptions,
     TaggedColumnField,
 )
-from tests.models.plain_user import PlainParameterAliasConfig
+from tests.models.plain_user import (
+    PlainDerivedColumnConfig,
+    PlainFinalConfig,
+    PlainForwardedColumnConfig,
+    PlainGenericColumnConfig,
+    PlainParameterAliasConfig,
+    PlainTwoArgumentConfig,
+)
 from tests.models.user import (
     DerivedColumnConfig,
+    FinalConfig,
     GenericColumnConfig,
     NestedUnionUser,
     ParametrizedColumnConfig,
+    TwoArgumentConfig,
     UnionColumnConfig,
 )
 from tests.utils import create_annotated_field_info
@@ -180,14 +189,16 @@ class TestBoundAnnotation:
         [
             pytest.param(ParametrizedColumnConfig, "model-argument", id="parametrized"),
             pytest.param(DerivedColumnConfig, "derived-argument", id="derived"),
+            pytest.param(PlainDerivedColumnConfig, "plain-argument", id="plain-derived"),
+            pytest.param(PlainForwardedColumnConfig, "forwarded-argument", id="plain-forwarded"),
         ],
     )
     def test_parametrized_model_binds_arguments(
         self,
-        model: type[GenericColumnConfig[str]],
+        model: type[GenericColumnConfig[str]] | type[PlainGenericColumnConfig[str]],
         name: str,
     ) -> None:
-        """Test that a parametrized Pydantic model's arguments reach alias fields in every lookup."""
+        """Test that a parametrized class's arguments reach its fields in every lookup."""
 
         class_field = collect_annotated_fields(model, ColumnOptions)["column"]
         instance_field = model(column="x").get_annotated_fields(ColumnOptions)["column"]
@@ -198,6 +209,18 @@ class TestBoundAnnotation:
         assert [item.name for item in model.field_metadata("column", ColumnOptions)] == [name]
         assert class_column.name == name
         assert (instance_field.value, instance_column.name) == ("x", name)
+
+    @pytest.mark.parametrize("model", [TwoArgumentConfig, PlainTwoArgumentConfig], ids=MODEL_KINDS)
+    def test_shared_parameter_binds_per_base(self, model: type[SuperModelMixin]) -> None:
+        """Test that two generic bases sharing a type parameter each keep their own argument."""
+
+        fields = collect_annotated_fields(model, ColumnOptions)
+        names = {
+            field_name: [item.name for item in field.matched_metadata if isinstance(item, ColumnOptions)]
+            for field_name, field in fields.items()
+        }
+
+        assert names == {"column": ["first-argument"], "other": ["second-argument"]}
 
     @pytest.mark.parametrize("user_id", [pytest.param(123, id="int"), pytest.param("x", id="str")])
     def test_nested_union_match(self, user_id: int | str) -> None:
@@ -218,3 +241,10 @@ class TestBoundAnnotation:
         metadata = UnionColumnConfig.field_metadata("column", ColumnOptions, SearchOptions)
 
         assert [type(item) for item in metadata] == [ColumnOptions, SearchOptions]
+
+    @pytest.mark.parametrize("model", [FinalConfig, PlainFinalConfig], ids=MODEL_KINDS)
+    def test_final_metadata(self, model: type[SuperModelMixin]) -> None:
+        """Test that both class-level lookups find metadata inside Final."""
+
+        assert model.field_names_with_metadata(ColumnOptions) == {"COLUMN"}
+        assert set(collect_annotated_fields(model, ColumnOptions)) == {"COLUMN"}

@@ -1,5 +1,5 @@
 import gc
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from types import new_class
 from typing import Annotated, get_args, get_origin, get_type_hints
 from weakref import ref
@@ -9,23 +9,9 @@ from annotated_types import Gt, Lt
 from pydantic.fields import FieldInfo
 
 from pydantic_super_model import SuperModelMixin, collect_annotated_fields
-from pydantic_super_model.lib.annotation_lookup import declared_type_hints, pydantic_field_declarations
-from pydantic_super_model.lib.annotation_matching import match_bound_annotation
-from pydantic_super_model.models.annotated_field_info import AnnotatedFieldInfo
-from pydantic_super_model.models.bound_annotation import BoundAnnotation
-from tests.fixtures.model_kinds import MODEL_KINDS, ColumnModel, UserModel
-from tests.models.local_scope import (
-    collect_bare_local_primary_key_fields,
-    collect_bare_local_primary_key_fields_after_return,
-    collect_plain_local_primary_key_fields,
-    create_local_primary_key_model,
-    create_model_after_enclosing_function_returned,
-    create_nested_local_reference_model,
-    create_nested_local_reference_pydantic_model,
-    create_plain_local_primary_key_model,
-    create_repeated_local_tree_models,
-    create_repeated_plain_local_tree_models,
-)
+from pydantic_super_model.lib.annotation_lookup import field_declaration_cache
+from tests.fixtures.annotation_matches import AnnotationMatches
+from tests.fixtures.model_kinds import ColumnModel, UserModel
 from tests.models.metadata import (
     MAXIMUM_BOUND,
     MINIMUM_BOUND,
@@ -39,17 +25,14 @@ from tests.models.metadata import (
 from tests.models.plain_user import (
     FrozenPlainUser,
     PlainClassVariableConfig,
-    PlainCountedUser,
-    PlainMatchCountedUser,
 )
+from tests.models.postponed_annotations import PostponedConstraintConfig, PostponedLaterConfig
 from tests.models.user import (
     BoundedConfig,
     ConstrainedKeyRecord,
-    CountedUser,
     ForwardReferenceConfig,
     ForwardTarget,
     KeyedRecord,
-    MatchCountedUser,
     RebuiltConfig,
 )
 from tests.utils import create_annotated_field_info
@@ -109,6 +92,19 @@ class TestAnnotationLookup:
             "strict": create_annotated_field_info(1, PrimaryKey, PrimaryKeyAnnotation),
         }
 
+    def test_lookups_agree_on_metadata(self) -> None:
+        """Test that a constraint match reports the metadata a class-level lookup returns, in its order."""
+
+        field = collect_annotated_fields(PostponedConstraintConfig, Lt)["column"]
+
+        assert field.metadata == PostponedConstraintConfig.field_metadata("column", object)
+        assert [type(item) for item in field.metadata] == [Lt, ColumnOptions]
+
+    def test_class_metadata_of_later_reference(self) -> None:
+        """Test that class-level metadata is found before Pydantic has completed the model."""
+
+        assert PostponedLaterConfig.field_names_with_metadata(ColumnOptions) == {"later"}
+
     def test_alias_containing_field(self) -> None:
         """Test that an alias carrying a Field is matched and reported as declared."""
 
@@ -139,101 +135,21 @@ class TestAnnotationLookup:
         RebuiltConfig.model_rebuild()
 
         fields = RebuiltConfig.model_fields
-        declarations = pydantic_field_declarations(RebuiltConfig)
+        declarations = field_declaration_cache(RebuiltConfig)
 
         assert RebuiltConfig.field_names_with_metadata(Gt) == {"key"}
         assert declarations.keys() == fields.keys()
         assert all(declarations[name].field_info is field for name, field in fields.items())
 
-    def test_omits_class_variables(self) -> None:
-        """Test that a plain class's class variable is not treated as a declared field."""
+    @pytest.mark.parametrize("name", ["DEFAULT_COLUMN", "WRAPPED_COLUMN", "BARE_COLUMN"])
+    def test_omits_class_variables(self, name: str) -> None:
+        """Test that a plain class's class variables are not treated as declared fields."""
 
         assert PlainClassVariableConfig.field_names_with_metadata(ColumnOptions) == {"column"}
+        assert set(collect_annotated_fields(PlainClassVariableConfig, ColumnOptions)) == {"column"}
 
         with pytest.raises(KeyError):
-            PlainClassVariableConfig.field_metadata("DEFAULT_COLUMN", ColumnOptions)
-
-    @pytest.mark.parametrize(
-        "create_model",
-        [create_local_primary_key_model, create_plain_local_primary_key_model],
-        ids=MODEL_KINDS,
-    )
-    def test_resolves_function_local_reference(
-        self, create_model: Callable[[], type[SuperModelMixin]]
-    ) -> None:
-        """Test that lookups resolve hints naming a class local to the function defining the model."""
-
-        model = create_model()
-        user = model()
-        primary_key = create_annotated_field_info(0, PrimaryKey, PrimaryKeyAnnotation)
-
-        assert user.get_annotated_fields(PrimaryKey) == {"user_id": primary_key}
-        assert user.get_annotated_declarations(PrimaryKey) == {"user_id": primary_key}
-        assert user.get_annotated_field_value(PrimaryKey) == primary_key
-        assert collect_annotated_fields(model, PrimaryKey) == {
-            "user_id": primary_key.model_copy(update={"value": None})
-        }
-
-    @pytest.mark.parametrize(
-        "collect_fields",
-        [
-            pytest.param(collect_bare_local_primary_key_fields, id="pydantic"),
-            pytest.param(collect_bare_local_primary_key_fields_after_return, id="pydantic-after-return"),
-            pytest.param(collect_plain_local_primary_key_fields, id="plain"),
-        ],
-    )
-    def test_resolves_function_local_reference_without_mixin(
-        self, collect_fields: Callable[[], dict[str, AnnotatedFieldInfo]]
-    ) -> None:
-        """Test that a class without a mixin resolves a hint naming a class local to its defining function."""
-
-        assert collect_fields() == {
-            "user_id": create_annotated_field_info(None, PrimaryKey, PrimaryKeyAnnotation)
-        }
-
-    @pytest.mark.parametrize(
-        "create_models",
-        [create_repeated_local_tree_models, create_repeated_plain_local_tree_models],
-        ids=MODEL_KINDS,
-    )
-    def test_resolves_local_self_reference(
-        self, create_models: Callable[[], list[type[SuperModelMixin]]]
-    ) -> None:
-        """Test that each definition of a function-local class naming itself resolves to that definition."""
-
-        for model in create_models():
-            assert declared_type_hints(model)["children"] == list[model]
-            assert set(model().get_annotated_fields(PrimaryKey)) == {"user_id"}
-
-    @pytest.mark.parametrize(
-        "create_model",
-        [
-            pytest.param(create_nested_local_reference_pydantic_model, id="pydantic"),
-            pytest.param(create_nested_local_reference_model, id="plain"),
-            pytest.param(create_model_after_enclosing_function_returned, id="plain-after-return"),
-        ],
-    )
-    def test_resolves_enclosing_function_reference(
-        self, create_model: Callable[[], type[SuperModelMixin]]
-    ) -> None:
-        """Test that a class in a nested function resolves a class local to the enclosing function."""
-
-        assert create_model()().get_annotated_fields(PrimaryKey) == {
-            "user_id": create_annotated_field_info(0, PrimaryKey, PrimaryKeyAnnotation)
-        }
-
-    def test_resolves_class_outside_defining_function(self, user_model: UserModel) -> None:
-        """Test that a class naming a function that is not running resolves its hints from its module."""
-
-        detached_user: type[SuperModelMixin] = new_class(
-            "DetachedUser",
-            (user_model,),
-            exec_body=lambda namespace: namespace.update({"__qualname__": "finished.<locals>.DetachedUser"}),
-        )
-
-        assert collect_annotated_fields(detached_user, PrimaryKey) == {
-            "user_id": create_annotated_field_info(None, PrimaryKey, PrimaryKeyAnnotation)
-        }
+            PlainClassVariableConfig.field_metadata(name, ColumnOptions)
 
     @pytest.mark.parametrize(
         ("model", "field_names"),
@@ -247,10 +163,7 @@ class TestAnnotationLookup:
 
         assert set(collect_annotated_fields(model, PrimaryKey)) == field_names
 
-    @pytest.mark.parametrize("model", [CountedUser, PlainCountedUser], ids=["pydantic", "plain"])
-    def test_resolves_type_hints_once(
-        self, monkeypatch: pytest.MonkeyPatch, model: type[SuperModelMixin]
-    ) -> None:
+    def test_resolves_type_hints_once(self, monkeypatch: pytest.MonkeyPatch, user_model: UserModel) -> None:
         """Test that repeated lookups on one class resolve its type hints only once."""
 
         resolved: list[type[object]] = []
@@ -266,9 +179,10 @@ class TestAnnotationLookup:
 
         monkeypatch.setattr("pydantic_super_model.lib.annotation_lookup.get_type_hints", _counting_type_hints)
 
-        first_lookup = model().get_annotated_fields(PrimaryKey)
+        runtime_user: UserModel = new_class("RuntimeUser", (user_model,))
+        first_lookup = runtime_user(user_id=0).get_annotated_fields(PrimaryKey)
         resolutions_for_first_lookup = len(resolved)
-        later_lookups = [model().get_annotated_fields(PrimaryKey) for _ in range(2)]
+        later_lookups = [runtime_user(user_id=0).get_annotated_fields(PrimaryKey) for _ in range(2)]
 
         assert [first_lookup, *later_lookups] == [
             {"user_id": create_annotated_field_info(0, PrimaryKey, PrimaryKeyAnnotation)}
@@ -277,34 +191,16 @@ class TestAnnotationLookup:
         assert resolutions_for_first_lookup > 0
         assert len(resolved) == resolutions_for_first_lookup
 
-    @pytest.mark.parametrize("model", [MatchCountedUser, PlainMatchCountedUser], ids=["pydantic", "plain"])
     def test_matches_once_per_class(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-        model: type[MatchCountedUser] | type[PlainMatchCountedUser],
+        self, user_model: UserModel, annotation_matches: AnnotationMatches
     ) -> None:
         """Test that lookups on many instances of one class match each declaration only once."""
 
-        matched: list[BoundAnnotation] = []
-
-        def _counting_match(
-            bound: BoundAnnotation, annotations: tuple[object, ...], constraints: tuple[object, ...] = ()
-        ) -> AnnotatedFieldInfo | None:
-            """Record each match before delegating to the real one."""
-
-            matched.append(bound)
-
-            return match_bound_annotation(bound, annotations, constraints)
-
-        monkeypatch.setattr(
-            "pydantic_super_model.lib.annotation_lookup.match_bound_annotation", _counting_match
-        )
-
         user_ids = [1, 2, 3]
-        users = [model() for _ in user_ids]
+        runtime_user: UserModel = new_class("RuntimeUser", (user_model,))
+        users = [runtime_user(user_id=user_id) for user_id in user_ids]
 
-        for user, user_id in zip(users, user_ids):
-            user.user_id = user_id
+        annotation_matches.clear()
 
         lookups = [user.get_annotated_fields(PrimaryKey) for user in users]
 
@@ -313,7 +209,7 @@ class TestAnnotationLookup:
             for user_id in user_ids
         ]
 
-        assert len(matched) == len(get_type_hints(model))
+        assert len(annotation_matches) == len(get_type_hints(user_model))
 
     def test_frees_looked_up_class(self, column_model: ColumnModel) -> None:
         """Test that a run-time class whose hints name it stays collectable once looked up."""

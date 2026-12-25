@@ -4,13 +4,13 @@ from typing import Self
 from pydantic import BaseModel, model_validator
 
 from pydantic_super_model.annotations import FieldNotImplemented
-from pydantic_super_model.lib.annotation_lookup import (
-    DEFINING_SCOPE_ATTRIBUTE,
+from pydantic_super_model.lib.annotation_lookup import marked_names
+from pydantic_super_model.lib.defining_scope import (
+    calling_frame_names,
     capture_defining_scope,
-    field_declarations,
-    private_attribute_declarations,
+    captured_scope,
+    keep_defining_names,
 )
-from pydantic_super_model.lib.annotation_matching import carries_annotation, match_bound_annotation
 from pydantic_super_model.mixin import SuperModelMixin, assert_implemented_fields
 from pydantic_super_model.models.annotated_field_info import AnnotatedFieldInfo
 
@@ -28,18 +28,6 @@ def omit_unset_none_values(
     }
 
 
-def share_defining_scope(model: type[BaseModel]) -> None:
-    """Add the names read from a model's enclosing functions to the namespace Pydantic resolves it in."""
-
-    defining_scope: Mapping[str, object] | None = model.__dict__.get(DEFINING_SCOPE_ATTRIBUTE)
-
-    if defining_scope is not None:
-        model.__pydantic_parent_namespace__ = {
-            **defining_scope,
-            **(model.__pydantic_parent_namespace__ or {}),
-        }
-
-
 class SuperModelPydanticMixin(SuperModelMixin, BaseModel):
     """SuperModelMixin with Pydantic auto-validation and unset-None filtering."""
 
@@ -52,18 +40,21 @@ class SuperModelPydanticMixin(SuperModelMixin, BaseModel):
         _parent_namespace_depth: int = 2,
         _types_namespace: Mapping[str, object] | None = None,
     ) -> bool | None:
-        """Rebuild the model after re-reading the names its annotations take from its enclosing functions."""
+        """Rebuild the model with the names its annotations take from its enclosing functions."""
 
         capture_defining_scope(cls)
 
-        share_defining_scope(cls)
-
-        return super().model_rebuild(
-            force=force,
-            raise_errors=raise_errors,
-            _parent_namespace_depth=_parent_namespace_depth + 1,
-            _types_namespace=_types_namespace,
+        scope = captured_scope(cls) or {}
+        namespace = (
+            {**calling_frame_names(_parent_namespace_depth), **scope}
+            if _types_namespace is None
+            else {**scope, **_types_namespace}
         )
+
+        if force or not cls.__pydantic_complete__:
+            keep_defining_names(cls, namespace)
+
+        return super().model_rebuild(force=force, raise_errors=raise_errors, _types_namespace=namespace)
 
     @model_validator(mode="after")
     def run_not_implemented_fields_validator(self) -> Self:
@@ -76,21 +67,10 @@ class SuperModelPydanticMixin(SuperModelMixin, BaseModel):
     def validate_not_implemented_fields(self) -> None:
         """Reject set fields and private attributes marked as intentionally not implemented."""
 
-        model_type = type(self)
         marked_fields = [
-            field_name
-            for field_name, declaration in field_declarations(model_type).items()
-            if carries_annotation(declaration, (FieldNotImplemented,))
-            and (field_name in self.model_fields_set or getattr(self, field_name) is not None)
-        ]
-
-        marked_fields += [
             name
-            for name, declaration in private_attribute_declarations(
-                model_type, frozenset(model_type.__private_attributes__)
-            ).items()
-            if match_bound_annotation(declaration, (FieldNotImplemented,)) is not None
-            and getattr(self, name, None) is not None
+            for name in marked_names(type(self), FieldNotImplemented)
+            if name in self.model_fields_set or getattr(self, name, None) is not None
         ]
 
         assert_implemented_fields(marked_fields)

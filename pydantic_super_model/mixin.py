@@ -1,16 +1,18 @@
 from collections.abc import Collection
+from typing import TypeVar
 
 from pydantic_super_model.annotations import FieldNotImplemented
 from pydantic_super_model.lib.annotation_lookup import (
-    capture_defining_scope,
     collect_annotated_declarations,
     collect_annotated_fields,
-    field_declaration,
-    field_declarations,
+    declared_field_names,
+    declared_metadata,
 )
-from pydantic_super_model.lib.annotation_matching import MetadataT, matching_metadata
+from pydantic_super_model.lib.defining_scope import capture_defining_scope
 from pydantic_super_model.lib.generic_resolution import resolve_generic_type
 from pydantic_super_model.models.annotated_field_info import AnnotatedFieldInfo
+
+MetadataT = TypeVar("MetadataT")
 
 
 def assert_implemented_fields(field_names: Collection[str]) -> None:
@@ -75,12 +77,10 @@ class SuperModelMixin:
     def field_metadata(cls, field_name: str, *metadata_types: type[MetadataT]) -> tuple[MetadataT, ...]:
         """Return a field's metadata instances of the requested types, outermost first."""
 
-        declaration = field_declaration(cls, field_name)
-
-        if declaration is None:
+        if field_name not in declared_field_names(cls):
             raise KeyError(f"{cls.__name__} has no field '{field_name}'.")
 
-        return matching_metadata(declaration, metadata_types)
+        return tuple(item for item in declared_metadata(cls, field_name) if isinstance(item, metadata_types))
 
     @classmethod
     def first_field_metadata(cls, field_name: str, metadata_type: type[MetadataT]) -> MetadataT | None:
@@ -94,6 +94,6 @@ class SuperModelMixin:
 
         return frozenset(
             field_name
-            for field_name, declaration in field_declarations(cls).items()
-            if matching_metadata(declaration, metadata_types)
+            for field_name in declared_field_names(cls)
+            if cls.field_metadata(field_name, *metadata_types)
         )
