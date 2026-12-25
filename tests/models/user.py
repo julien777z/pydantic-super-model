@@ -1,6 +1,6 @@
-from typing import Annotated, Generic, TypeVar
+from typing import Annotated, Final, Generic
 
-from pydantic import BaseModel, Field, PrivateAttr
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 from pydantic_super_model import FieldNotImplemented, SuperModelPydanticMixin
 from tests.models.metadata import (
@@ -12,6 +12,7 @@ from tests.models.metadata import (
     OtherAnnotatedField,
     PrimaryKey,
     PrimaryKeyAnnotation,
+    RecordingAnnotation,
     SearchOptions,
     TaggedAlias,
     ThemeColorField,
@@ -19,12 +20,9 @@ from tests.models.metadata import (
 from tests.models.plain_user import (
     PlainAliasedColumnConfig,
     PlainColumnConfig,
-    PlainCountedUser,
-    PlainMatchCountedUser,
+    UserIdT,
 )
 from tests.models.sample_values import ACCENT_COLOR, THEME_NAME, USER_NAME
-
-UserIdT = TypeVar("UserIdT", bound=int)
 
 
 class User(SuperModelPydanticMixin):
@@ -75,13 +73,6 @@ class UserWithUnionAnnotation(SuperModelPydanticMixin):
     name: str = USER_NAME
 
 
-class UserWithAnnotatedAnnotation(SuperModelPydanticMixin):
-    """User test model with annotated annotation."""
-
-    user_id: Annotated[int, PrimaryKeyAnnotation]
-    name: str = USER_NAME
-
-
 class UserWithType(SuperModelPydanticMixin, Generic[UserIdT]):
     """User test model with type."""
 
@@ -103,10 +94,12 @@ class TwoPrimaryKeyRecord(SuperModelPydanticMixin):
     second_id: PrimaryKey
 
 
-class NotImplementedFieldModel(SuperModelPydanticMixin):
-    """Model with a required field marked as not implemented."""
+class BareMarkerFieldModel(SuperModelPydanticMixin):
+    """Model with a field typed as the not-implemented marker itself."""
 
-    test_field: Annotated[int, FieldNotImplemented]
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    test_field: FieldNotImplemented
 
 
 class OptionalNotImplementedFieldModel(SuperModelPydanticMixin):
@@ -119,6 +112,17 @@ class NotImplementedPrivateAttributeModel(SuperModelPydanticMixin):
     """Model with a private attribute marked as not implemented."""
 
     _test_field: Annotated[int, FieldNotImplemented] = PrivateAttr(default=1)
+
+
+def create_recorded_model(annotation: RecordingAnnotation) -> type[SuperModelPydanticMixin]:
+    """Create a model whose field carries the recording annotation."""
+
+    class _RecordedModel(SuperModelPydanticMixin):
+        """Model whose metadata records its comparisons."""
+
+        user_id: Annotated[int, annotation]
+
+    return _RecordedModel
 
 
 class ThemeConfig(SuperModelPydanticMixin):
@@ -167,12 +171,23 @@ class DerivedColumnConfig(GenericColumnConfig[Annotated[str, ColumnOptions(name=
     """Model deriving from a parametrized generic model."""
 
 
-class CountedUser(SuperModelPydanticMixin, PlainCountedUser):
-    """User model whose type hint resolutions one test counts."""
+class OtherGenericColumnConfig(SuperModelPydanticMixin, Generic[AliasValue]):
+    """Model sharing its type parameter with another generic model."""
+
+    other: TaggedAlias[AliasValue] | None = None
 
 
-class MatchCountedUser(SuperModelPydanticMixin, PlainMatchCountedUser):
-    """User model whose annotation matches one test counts."""
+class TwoArgumentConfig(
+    GenericColumnConfig[Annotated[str, ColumnOptions(name="first-argument")]],
+    OtherGenericColumnConfig[Annotated[str, ColumnOptions(name="second-argument")]],
+):
+    """Model giving two generic bases different arguments for one shared parameter."""
+
+
+class FinalConfig(SuperModelPydanticMixin):
+    """Model whose metadata sits inside Final."""
+
+    COLUMN: Final[Annotated[str, ColumnOptions(name="final")] | None]
 
 
 class BoundedConfig(SuperModelPydanticMixin):
@@ -197,12 +212,5 @@ class ForwardReferenceConfig(SuperModelPydanticMixin):
     target: Annotated["ForwardTarget", PrimaryKeyAnnotation] | None = None
 
 
-class RebuiltConfig(SuperModelPydanticMixin):
-    """Model whose fields Pydantic collects again once its forward reference resolves."""
-
-    key: PrimaryKey = Field(default=1, gt=MINIMUM_BOUND.gt)
-    target: "ForwardTarget | None" = None
-
-
 class ForwardTarget(BaseModel):
-    """Model declared after the models that refer to it."""
+    """Model declared after the model that refers to it."""

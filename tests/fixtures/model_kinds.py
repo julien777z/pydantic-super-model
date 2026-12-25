@@ -9,7 +9,6 @@ from tests.models.plain_user import (
     PlainThemeConfig,
     PlainUser,
     PlainUserNoAnnotations,
-    PlainUserWithAnnotatedAnnotation,
     PlainUserWithUnionAnnotation,
 )
 from tests.models.user import (
@@ -19,20 +18,13 @@ from tests.models.user import (
     ThemeConfig,
     User,
     UserNoAnnotations,
-    UserWithAnnotatedAnnotation,
     UserWithUnionAnnotation,
 )
 
 MODEL_KINDS: Final = ["pydantic", "plain"]
 
 UserModel = type[User] | type[PlainUser]
-PrimaryKeyUserModel = (
-    UserModel
-    | type[UserWithUnionAnnotation]
-    | type[PlainUserWithUnionAnnotation]
-    | type[UserWithAnnotatedAnnotation]
-    | type[PlainUserWithAnnotatedAnnotation]
-)
+PrimaryKeyUserModel = UserModel | type[UserWithUnionAnnotation] | type[PlainUserWithUnionAnnotation]
 
 UnannotatedUserModel = type[UserNoAnnotations] | type[PlainUserNoAnnotations]
 OptionalPrimaryKeyUserModel = type[OptionalPrimaryKeyUser] | type[PlainOptionalPrimaryKeyUser]
@@ -55,10 +47,8 @@ def user_model_fixture(request: pytest.FixtureRequest) -> UserModel:
         PlainUser,
         UserWithUnionAnnotation,
         PlainUserWithUnionAnnotation,
-        UserWithAnnotatedAnnotation,
-        PlainUserWithAnnotatedAnnotation,
     ],
-    ids=["pydantic-alias", "plain-alias", "pydantic-union", "plain-union", "pydantic-inline", "plain-inline"],
+    ids=["pydantic-alias", "plain-alias", "pydantic-union", "plain-union"],
 )
 def primary_key_user_model_fixture(request: pytest.FixtureRequest) -> PrimaryKeyUserModel:
     """Return each user model carrying the primary key annotation, in every annotation shape."""

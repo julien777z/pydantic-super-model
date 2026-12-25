@@ -7,7 +7,7 @@ from typing import Annotated, Protocol, TypeVar, Union, get_args, get_origin, ru
 
 from pydantic import BaseModel, ConfigDict
 from typing_extensions import NoDefault
-from typing_inspection.typing_objects import is_nodefault, is_typealiastype, is_typevartuple
+from typing_inspection.typing_objects import is_final, is_nodefault, is_typealiastype, is_typevartuple
 
 
 @runtime_checkable
@@ -47,9 +47,7 @@ class BoundAnnotation(BaseModel):
         )
 
         bindings = {
-            parameter: BoundAnnotation(
-                annotation=argument, bindings=self.bindings, expansion_trail=self.expansion_trail
-            )
+            parameter: self.with_annotation(argument)
             for parameter, argument in positional_pairs
             if isinstance(parameter, TypeVar)
         }
@@ -137,7 +135,7 @@ class BoundAnnotation(BaseModel):
 
     @cached_property
     def children(self) -> tuple[BoundAnnotation, ...]:
-        """Resolve the next level only when a lookup needs to descend into it."""
+        """Return the annotations one level inside this one."""
 
         annotation = self.annotation
         origin = get_origin(annotation)
@@ -152,7 +150,7 @@ class BoundAnnotation(BaseModel):
                 ),
             )
 
-        if origin in (Union, UnionType):
+        if origin in (Union, UnionType) or is_final(origin):
             return tuple(self.with_annotation(member) for member in get_args(annotation))
 
         inner = self.annotated_inner

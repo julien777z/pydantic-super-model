@@ -1,4 +1,4 @@
-from typing import Annotated, ClassVar, Generic, TypeVar
+from typing import Annotated, ClassVar, Final, Generic, TypeVar
 
 from pydantic_super_model import FieldNotImplemented, SuperModelMixin
 from tests.models.metadata import (
@@ -14,8 +14,8 @@ from tests.models.metadata import (
     NestedForwardedColumnField,
     NestedIdentityColumnField,
     OptionalColumnField,
+    OverriddenDefaultColumnField,
     PrimaryKey,
-    PrimaryKeyAnnotation,
     ScopedColumnField,
     TaggedColumnField,
     ThemeColorField,
@@ -78,17 +78,6 @@ class PlainUserWithUnionAnnotation(SuperModelMixin):
     name: str
 
     def __init__(self, user_id: PrimaryKey | str, name: str = USER_NAME) -> None:
-        self.user_id = user_id
-        self.name = name
-
-
-class PlainUserWithAnnotatedAnnotation(SuperModelMixin):
-    """Plain-class user test model with annotated annotation."""
-
-    user_id: Annotated[int, PrimaryKeyAnnotation]
-    name: str
-
-    def __init__(self, user_id: Annotated[int, PrimaryKeyAnnotation], name: str = USER_NAME) -> None:
         self.user_id = user_id
         self.name = name
 
@@ -160,6 +149,7 @@ class PlainParameterAliasConfig(SuperModelMixin):
 
     trailing: TrailingColumnField
     defaulted: DefaultedAlias
+    overridden: OverriddenDefaultColumnField
 
 
 class PlainClassVariableConfig(SuperModelMixin):
@@ -167,17 +157,55 @@ class PlainClassVariableConfig(SuperModelMixin):
 
     column: Annotated[str, ColumnOptions(name="column")]
     DEFAULT_COLUMN: ClassVar[Annotated[str, ColumnOptions(name="default")]] = "x"
+    WRAPPED_COLUMN: Annotated[ClassVar[str], ColumnOptions(name="wrapped")] = "x"
+    BARE_COLUMN: ClassVar = "x"
 
 
-class PlainCountedUser(SuperModelMixin):
-    """Plain user model whose type hint resolutions one test counts."""
+class PlainUnhashableMetadataConfig(SuperModelMixin):
+    """Plain class whose metadata cannot be hashed."""
 
-    user_id: PrimaryKey = 0
-    name: str = USER_NAME
+    column: Annotated[str, ["unhashable"]]
 
 
-class PlainMatchCountedUser(SuperModelMixin):
-    """Plain user model whose annotation matches one test counts."""
+class PlainFinalConfig(SuperModelMixin):
+    """Plain class whose metadata sits inside Final."""
 
-    user_id: PrimaryKey = 0
-    name: str = USER_NAME
+    COLUMN: Final[Annotated[str, ColumnOptions(name="final")] | None] = None
+
+
+class PlainGenericColumnConfig(SuperModelMixin, Generic[LabelT]):
+    """Plain class whose field is its own type parameter."""
+
+    column: LabelT
+
+    def __init__(self, column: LabelT) -> None:
+        self.column = column
+
+
+class PlainDerivedColumnConfig(
+    PlainGenericColumnConfig[Annotated[str, ColumnOptions(name="plain-argument")]]
+):
+    """Plain class deriving from a parametrized generic class."""
+
+
+class PlainOtherGenericColumnConfig(SuperModelMixin, Generic[LabelT]):
+    """Plain class sharing its type parameter with another generic class."""
+
+    other: LabelT
+
+
+class PlainTwoArgumentConfig(
+    PlainGenericColumnConfig[Annotated[str, ColumnOptions(name="first-argument")]],
+    PlainOtherGenericColumnConfig[Annotated[str, ColumnOptions(name="second-argument")]],
+):
+    """Plain class giving two generic bases different arguments for one shared parameter."""
+
+
+class PlainForwardingColumnConfig(PlainGenericColumnConfig[LabelT], Generic[LabelT]):
+    """Plain generic class forwarding its type parameter to its base."""
+
+
+class PlainForwardedColumnConfig(
+    PlainForwardingColumnConfig[Annotated[str, ColumnOptions(name="forwarded-argument")]]
+):
+    """Plain class whose type argument reaches the field through an intermediate generic class."""

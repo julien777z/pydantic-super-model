@@ -2,8 +2,9 @@ from collections import OrderedDict
 from collections.abc import Callable, Hashable
 from contextlib import suppress
 from functools import wraps
-from typing import Final, TypeVar, TypeVarTuple, Unpack, cast
+from typing import Final, TypeVar, TypeVarTuple, cast
 
+OwnerT = TypeVar("OwnerT", bound=type[object])
 Arguments = TypeVarTuple("Arguments")
 ResultT = TypeVar("ResultT")
 
@@ -12,12 +13,12 @@ CLASS_CACHE_SIZE: Final[int] = 128
 
 
 def cache_per_class(
-    function: Callable[[type[object], Unpack[Arguments]], ResultT],
-) -> Callable[[type[object], Unpack[Arguments]], ResultT]:
-    """Cache a function's results on the class, keeping the class collectable and dropping the oldest."""
+    function: Callable[[OwnerT, *Arguments], ResultT],
+) -> Callable[[OwnerT, *Arguments], ResultT]:
+    """Cache a function's most recent results on the class it is called with."""
 
     @wraps(function)
-    def cached(owner: type[object], *args: Unpack[Arguments]) -> ResultT:
+    def cached(owner: OwnerT, *args: *Arguments) -> ResultT:
         class_cache: dict[Callable[..., object], OrderedDict[Hashable, object]] | None = owner.__dict__.get(
             CLASS_CACHE_ATTRIBUTE
         )
@@ -26,8 +27,8 @@ def cache_per_class(
             class_cache = {}
 
             try:
-                setattr(owner, CLASS_CACHE_ATTRIBUTE, class_cache)
-            except (TypeError, AttributeError):
+                type.__setattr__(owner, CLASS_CACHE_ATTRIBUTE, class_cache)
+            except TypeError:
                 return function(owner, *args)
 
         results = class_cache.get(function)
@@ -51,3 +52,9 @@ def cache_per_class(
         return result
 
     return cached
+
+
+def clear_class_cache(owner: type[object]) -> None:
+    """Drop the results cached on a class."""
+
+    type.__setattr__(owner, CLASS_CACHE_ATTRIBUTE, {})
