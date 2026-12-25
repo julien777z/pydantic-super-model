@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from decimal import Decimal
 from typing import get_args
 
 import pytest
@@ -14,7 +15,14 @@ from tests.models.local_scope import (
     create_rebuilt_later_reference_model,
 )
 from tests.models.metadata import ColumnOptions, PrimaryKey, RecordingAnnotation
-from tests.models.postponed_annotations import create_unresolved_model
+from tests.models.postponed_annotations import (
+    GenericAmountModel,
+    InheritingAmountModel,
+    MarkedAmountHolder,
+    MarkedAmountModel,
+    create_relocated_model,
+    create_unresolved_model,
+)
 from tests.models.rebuilt_models import ModuleRebuiltModel, create_namespace_rebuilt_model
 from tests.models.user import (
     BareMarkerFieldModel,
@@ -117,21 +125,72 @@ class TestSuperModelPydanticMixin:
 
         assert set(create_namespace_rebuilt_model()().get_annotated_fields(PrimaryKey)) == {"user_id"}
 
-    def test_forced_rebuild_replaces_names(self) -> None:
-        """Test that a forced rebuild of a complete model makes lookups resolve its new names."""
+    @pytest.mark.parametrize(
+        ("supplied_names", "amount_type"),
+        [
+            pytest.param({"Decimal": int}, int, id="replaced"),
+            pytest.param(dict[str, object](), Decimal, id="kept"),
+        ],
+    )
+    def test_forced_rebuild_names(self, supplied_names: dict[str, object], amount_type: type[object]) -> None:
+        """Test that a forced rebuild replaces the names it supplies and keeps those supplied before."""
 
         model = create_namespace_rebuilt_model()
-        model.model_rebuild(force=True, _types_namespace={"Decimal": int})
+        model.model_rebuild(force=True, _types_namespace=supplied_names)
 
         amount = collect_annotated_fields(model, ColumnOptions)["amount"]
 
-        assert get_args(amount.annotation)[0] is int
+        assert get_args(amount.annotation)[0] is amount_type
 
     def test_rebuild_raises_on_unresolved_name(self) -> None:
         """Test that rebuilding a model whose names are still missing raises."""
 
         with pytest.raises(PydanticUndefinedAnnotation):
             create_unresolved_model().model_rebuild()
+
+    def test_rebuild_keeps_creation_names(self) -> None:
+        """Test that a rebuilt model still resolves the names Pydantic kept when it was created."""
+
+        model = create_relocated_model()
+
+        model.model_rebuild(_types_namespace={"Decimal": Decimal})
+
+        assert set(model().get_annotated_fields(PrimaryKey)) == {"user_id"}
+
+    def test_rebuild_prefers_module_names(self) -> None:
+        """Test that a rebuild's caller cannot replace a name the model's own module defines."""
+
+        model = create_unresolved_model()
+
+        model.model_rebuild(_types_namespace={"Decimal": Decimal, "PrimaryKey": int})
+
+        assert set(model().get_annotated_fields(PrimaryKey)) == {"user_id"}
+
+    @pytest.mark.parametrize(
+        "model",
+        [
+            pytest.param(InheritingAmountModel, id="inherited"),
+            pytest.param(GenericAmountModel[int], id="parametrized"),
+        ],
+    )
+    def test_rebuild_resolves_base_annotations(self, model: type[SuperModelPydanticMixin]) -> None:
+        """Test that names supplied to a rebuild resolve the annotations of the classes it derives from."""
+
+        model.model_rebuild(_types_namespace={"Decimal": Decimal})
+
+        assert set(model().get_annotated_fields(PrimaryKey)) == {"user_id"}
+
+    def test_rebuild_finds_marker(self) -> None:
+        """Test that a marker unresolved while a holder validated the model is found once it is rebuilt."""
+
+        MarkedAmountHolder.model_rebuild(_types_namespace={"Decimal": Decimal})
+
+        MarkedAmountHolder.model_validate({"inner": {}})
+
+        MarkedAmountModel.model_rebuild(_types_namespace={"Decimal": Decimal})
+
+        with pytest.raises(NotImplementedError):
+            MarkedAmountModel(marked=Decimal(1))
 
     def test_omits_unset_none(self) -> None:
         """Test that a default None the caller never supplied is not returned."""
